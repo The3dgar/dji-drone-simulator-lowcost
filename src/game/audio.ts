@@ -1,0 +1,99 @@
+/** Sonidos generados con Web Audio, sin archivos. */
+export class GameAudio {
+  private context?: AudioContext;
+  private master?: GainNode;
+  private motor?: { oscillators: OscillatorNode[]; gain: GainNode };
+  private muted = false;
+
+  /** Hay que llamarlo después de un clic: el navegador no permite sonido antes. */
+  start(): void {
+    if (this.context) {
+      void this.context.resume();
+      return;
+    }
+    const context = new AudioContext();
+    const master = context.createGain();
+    master.gain.value = this.muted ? 0 : 1;
+    master.connect(context.destination);
+
+    const gain = context.createGain();
+    gain.gain.value = 0;
+    const filter = context.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 900;
+    filter.connect(gain).connect(master);
+    // Dos tonos casi iguales suenan como varias hélices.
+    const oscillators = [0, 9].map((detune) => {
+      const oscillator = context.createOscillator();
+      oscillator.type = 'sawtooth';
+      oscillator.frequency.value = 130;
+      oscillator.detune.value = detune;
+      oscillator.connect(filter);
+      oscillator.start();
+      return oscillator;
+    });
+
+    this.context = context;
+    this.master = master;
+    this.motor = { oscillators, gain };
+  }
+
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    if (this.context) this.master?.gain.setTargetAtTime(muted ? 0 : 1, this.context.currentTime, 0.02);
+  }
+
+  /** `effort` va de 0 a 1. Con null, las hélices están apagadas. */
+  setMotor(effort: number | null): void {
+    if (!this.context || !this.motor) return;
+    const now = this.context.currentTime;
+    this.motor.gain.gain.setTargetAtTime(effort === null ? 0 : 0.035 + effort * 0.03, now, 0.08);
+    for (const oscillator of this.motor.oscillators) {
+      oscillator.frequency.setTargetAtTime(130 + (effort ?? 0) * 90, now, 0.1);
+    }
+  }
+
+  ring(): void {
+    this.notes([880, 1320], 0.09);
+  }
+
+  finish(): void {
+    this.notes([523, 659, 784, 1047, 784, 1047], 0.14);
+  }
+
+  bump(): void {
+    this.tone(150, 0, 0.12, 'triangle', 0.25, 70);
+  }
+
+  crash(): void {
+    this.tone(220, 0, 0.5, 'triangle', 0.35, 50);
+  }
+
+  /** Rugido grave y suave, para no asustar. */
+  roar(): void {
+    this.tone(95, 0, 1.2, 'sawtooth', 0.1, 48);
+    this.tone(142, 0.05, 1, 'triangle', 0.2, 62);
+    this.tone(101, 0.1, 1.1, 'triangle', 0.2, 45);
+  }
+
+  private notes(frequencies: number[], gap: number): void {
+    frequencies.forEach((frequency, i) => this.tone(frequency, i * gap, 0.25, 'sine', 0.18));
+  }
+
+  private tone(
+    frequency: number, delay: number, length: number, type: OscillatorType, volume: number, end = frequency,
+  ): void {
+    if (!this.context || !this.master) return;
+    const at = this.context.currentTime + delay;
+    const oscillator = this.context.createOscillator();
+    const gain = this.context.createGain();
+    oscillator.type = type;
+    oscillator.frequency.setValueAtTime(frequency, at);
+    oscillator.frequency.exponentialRampToValueAtTime(end, at + length);
+    gain.gain.setValueAtTime(volume, at);
+    gain.gain.exponentialRampToValueAtTime(0.001, at + length);
+    oscillator.connect(gain).connect(this.master);
+    oscillator.start(at);
+    oscillator.stop(at + length);
+  }
+}

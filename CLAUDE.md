@@ -1,0 +1,70 @@
+# CLAUDE.md
+
+Simulador de drone en el navegador, pensado para un niño de 4 a 6 años y su familia. Se juega con un control DJI RC-N1 (Web Serial) o con teclado. Las instrucciones de uso están en [README.md](README.md).
+
+## Comandos
+
+Usa Node.js 24 y PowerShell. En Git Bash, Vitest puede fallar al arrancar si la ruta empieza con `c:` en minúscula.
+
+```powershell
+npm ci                            # instalar
+npm run dev                       # http://localhost:5173
+npm test                          # todas las pruebas
+npx vitest run tests/duml.test.ts # un solo archivo
+npm run build                     # TypeScript + dist/
+```
+
+Antes de dar por terminado un cambio de código, ejecuta `npm test` y `npm run build`. Si el cambio se ve en pantalla, revísalo también en Chrome. El aviso de Vite por un archivo de más de 500 kB es esperable: casi todo es Three.js.
+
+El puerto 5173 es fijo a propósito: los récords, los ajustes y el permiso del control dependen de la dirección de la página.
+
+## Arquitectura
+
+Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.ts`) une todas las partes y maneja los estados (menú, juego, pausa, corte, espera de sticks y resultado).
+
+- `src/input`: `duml.ts` (protocolo, sin APIs del navegador), `webSerialRc.ts` (conexión) e `inputManager.ts` (elige entre control y teclado).
+- `src/sim`: vuelo, choques y movimiento de los dinosaurios. **No debe importar Three.js ni usar el DOM**, para poder probarlo en Node.
+- `src/world`: gráficos y cámaras. `parkLayout.ts` es la excepción: solo tiene datos y choques, sin Three.js.
+- `src/game`: reglas del juego, circuitos, sonido y guardado.
+- `src/ui`: menú, datos en pantalla y diagnóstico del control.
+
+### Física y coordenadas
+
+- La física avanza en pasos fijos de 1/120 s (`FixedStepper`), y los gráficos se interpolan. No uses el tiempo entre cuadros en la física.
+- Medidas en metros, segundos y radianes. `y` es arriba y, con `yaw = 0`, adelante es `-z`. Un `yaw` positivo gira a la izquierda.
+- Si se mueve el drone de golpe, también hay que actualizar `previous`, para que no cuente como cruce de un aro.
+- Los límites de C, N y S salen de los datos publicados del Mini 2. La inercia y la respuesta se ajustaron a mano.
+
+### Parque y dinosaurios
+
+- El parque usa una semilla fija. Si cambias aros, casas, cercas o dinosaurios, pueden moverse los árboles.
+- Los caminos rectos de los circuitos deben quedar libres. Las pruebas lo verifican.
+- `SPECIES` (`src/sim/dinosaurs.ts`) define las medidas del cuerpo para los gráficos y los choques. Los detalles, como ojos y garras, están en `src/world/dinosaurs.ts` y pueden necesitar ajustes si cambian esas medidas.
+- Las cápsulas (`type: 'capsule'`) son solo para dinosaurios, y no se puede aterrizar sobre ellas. Se actualizan en el mismo objeto: no las reemplaces en cada paso.
+- Todo movimiento que cambie los choques depende del reloj del dinosaurio (`clock`), que se detiene cerca del drone. El aleteo y la mandíbula son solo visuales.
+
+## Reglas que no se deben romper
+
+### Seguridad del control
+
+- Envía **solo** los dos comandos de `duml.ts`: `ENABLE_SIMULATOR` y `POLL_STICKS`. No agregues comandos de firmware, calibración, vinculación o vuelo.
+- Descarta las respuestas con CRC8 o CRC16 incorrecto.
+- Después de 300 ms sin datos, los ejes vuelven a cero y la partida se pausa. Para seguir con el control, los sticks tienen que estar centrados. Pasar al teclado siempre es decisión del usuario.
+- `requestPort()` tiene que salir de un clic. «For Protocol» y «For Debug» tienen el mismo identificador USB, así que no se pueden distinguir por ese dato.
+- Conserva los avisos: el drone real va apagado y, después de jugar, hay que reiniciar el control y comprobarlo en DJI Fly. No se sabe si el modo simulador se apaga solo.
+- Las pruebas usan un control simulado. No digas que algo funciona con un control real si nadie lo probó.
+
+### El juego
+
+- Chocar siempre es gratis: sin vidas, créditos, pagos, anuncios ni cuentas.
+- El juego no hace solicitudes a otros sitios ni envía datos. Los récords y ajustes se guardan en `localStorage`, y debe funcionar aunque el navegador no permita guardar.
+- Peque tiene que ser amable: sin cronómetro ni castigos, y con estrellas al terminar. Los dinosaurios no atacan ni persiguen.
+- Los gráficos y sonidos se generan con código. No agregues logos, modelos ni marcas de DJI.
+- La meta es 60 fps a 1080p en una Intel Iris Xe. Si agregas muchos objetos iguales, usa `InstancedMesh`.
+- Los textos, comentarios y nombres de pruebas van en español sencillo; los nombres del código, en inglés.
+
+## Repositorio público
+
+- No subas credenciales, datos personales, números de serie, rutas locales ni archivos `.env`. Revisa los diagnósticos, capturas y metadatos antes de agregarlos.
+- Si cambian los controles, los modos o la instalación, actualiza el README.
+- Conserva los créditos de los proyectos de referencia. Si copias código de ellos, conserva también su licencia Apache 2.0 y sus avisos.

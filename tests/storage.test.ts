@@ -1,0 +1,47 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatTime, loadBest, loadSettings, saveBest, saveSettings } from '../src/game/storage';
+
+beforeEach(() => {
+  const data = new Map<string, string>();
+  vi.stubGlobal('localStorage', {
+    getItem: (key: string) => data.get(key) ?? null,
+    setItem: (key: string, value: string) => void data.set(key, value),
+  });
+});
+afterEach(() => void vi.unstubAllGlobals());
+
+describe('récords y ajustes', () => {
+  it('guarda el mejor tiempo de cada modo por separado', () => {
+    expect(saveBest('n', 40)).toBe(true);
+    expect(saveBest('n', 45)).toBe(false);
+    expect(saveBest('n', 35)).toBe(true);
+    expect(loadBest('n')).toBe(35);
+    expect(loadBest('s')).toBeNull();
+  });
+
+  it('guarda los ajustes e ignora los datos dañados', () => {
+    saveSettings({ ...loadSettings(), mode: 's', assist: false, dinos: false });
+    expect(loadSettings()).toMatchObject({ mode: 's', assist: false, dinos: false });
+
+    for (const bad of ['{"mode":"toString","muted":"x","dinos":"no"}', 'no es json', 'null']) {
+      localStorage.setItem('drone.settings', bad);
+      expect(loadSettings()).toMatchObject({ mode: 'peque', assist: true, muted: false, dinos: true });
+    }
+  });
+
+  it('sigue funcionando si el navegador no deja guardar', () => {
+    const blocked = () => {
+      throw new Error('bloqueado');
+    };
+    vi.stubGlobal('localStorage', { getItem: blocked, setItem: blocked });
+    expect(loadSettings().mode).toBe('peque');
+    expect(saveBest('n', 10)).toBe(true);
+    expect(loadBest('n')).toBeNull();
+  });
+
+  it('muestra bien el tiempo', () => {
+    expect(formatTime(5.04)).toBe('0:05.0');
+    expect(formatTime(59.99)).toBe('0:59.9');
+    expect(formatTime(75.3)).toBe('1:15.3');
+  });
+});

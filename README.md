@@ -1,0 +1,134 @@
+# Simulador de drone para jugar en familia 🚁
+
+Un juego para practicar con el control del DJI Mini 2 (RC-N1) conectado a la PC, o con el teclado. Funciona en tu compu, sin cuentas ni créditos: **chocar siempre es gratis**.
+
+> **El drone real va apagado y guardado.** Solo se conecta el control. Es un proyecto personal, sin relación con DJI.
+
+![El drone volando sobre un parque con árboles, casas y dinosaurios de colores](image.png)
+
+<p align="center">
+  <img src="image_menu.png" width="42%" alt="Menú de inicio con cuatro velocidades, la opción de mostrar dinosaurios, vuelo libre y circuito de aros">
+  <img src="image_rings.png" width="56%" alt="El drone en el circuito: el siguiente aro es amarillo y los demás son azules">
+</p>
+
+## Instalar (una sola vez)
+
+1. Instala [Node.js](https://nodejs.org) 24 y Chrome o Edge.
+2. Abre PowerShell en esta carpeta y ejecuta `npm install`.
+3. Para usar el control, instala **DJI Assistant 2 (Consumer Drones Series)**, que trae el driver. Después, cierra esa app.
+
+Para instalar necesitas internet; para jugar, no.
+
+## Jugar
+
+1. Ejecuta `npm run dev` y abre <http://localhost:5173>. Deja la terminal abierta.
+2. Conecta el **USB-C de abajo** del control con un cable de datos y enciéndelo.
+3. Toca **Conectar control** y elige el puerto que diga **VCOM For Protocol**, no «For Debug». Puede que Chrome lo recuerde para la próxima vez.
+4. Elige la velocidad, si quieres **Mostrar dinosaurios**, y **Volar libre** o **Circuito de aros**. Suelta los sticks para empezar.
+
+Para jugar en grande, toca **Pantalla completa** en el menú de inicio. Conecta primero el control, porque la lista de puertos puede sacarte de la pantalla completa. Si sales con Esc mientras juegas, el juego se pausa.
+
+Para cerrar el servidor, presiona `Ctrl + C` en la terminal.
+
+### Controles (Mode 2)
+
+| Acción | Control | Teclado |
+|---|---|---|
+| Subir / bajar | Stick izquierdo, vertical | W / S |
+| Girar | Stick izquierdo, horizontal | A / D |
+| Adelante / atrás | Stick derecho, vertical | ↑ / ↓ |
+| Izquierda / derecha | Stick derecho, horizontal | ← / → |
+| Inclinar la cámara del drone | Rueda | Q / E |
+| Despegar | Stick izquierdo arriba, 1 segundo | Espacio, o W por 1 segundo |
+| Aterrizar | Cerca del suelo, stick izquierdo abajo, 2 segundos | Espacio, o S por 2 segundos cerca del suelo |
+| Cambiar de cámara | Botón 📷 en pantalla | V |
+| Volver a un lugar seguro | Botón 🔄 en pantalla | R |
+| Pausa | Botón ⏸️ en pantalla | Esc |
+
+La inclinación se nota en la cámara del drone (V). Si la rueda va al revés, cámbiala en **Para papá**. Los botones del control (C/N/S, Fn y foto) no se usan: la velocidad se elige en el menú.
+
+### Velocidades
+
+| Modo | Velocidad máxima | Para quién |
+|---|---|---|
+| 🐣 Peque | 2 m/s | Frena cerca de los obstáculos, rebota al chocar, y tiene límites de altura (8 m) y de zona. Sin cronómetro. |
+| 🐢 C | 6 m/s | Para empezar sin ayudas. |
+| 🚁 N | 10 m/s | Vuelo normal. |
+| 🚀 S | 16 m/s | Para pilotos con práctica. |
+
+En C, N y S, un choque fuerte tira el drone, que vuelve en 2 segundos. El mejor tiempo del circuito se guarda en el navegador, por separado para cada modo.
+
+### Dinosaurios 🦖🦕
+
+En el menú de inicio, **Mostrar dinosaurios** los prende o apaga todos juntos. El juego recuerda lo que elegiste.
+
+- **T-rex (2):** caminan en círculos. Si te acercas, rugen suave una vez; para que vuelvan a rugir, hay que alejarse.
+- **Cuellos largos (3):** mueven el cuello y la cola. Uno está en medio del circuito de Peque.
+- **Pterosaurios (3):** vuelan en círculos, por encima del límite de altura de las ayudas de Peque.
+
+No atacan ni persiguen, y se detienen cuando el drone está cerca (a menos de 2,5 m). Son sólidos: se puede chocar con ellos, pero no aterrizar encima. Los caminos directos entre los aros quedan libres.
+
+## Después de jugar y antes de volar de verdad
+
+El juego pone el control en modo simulador, y no sabemos si sale solo de ese modo.
+
+1. Cierra la página y desconecta el cable.
+2. Apaga el control y vuelve a encenderlo.
+3. Antes de volar, comprueba en DJI Fly que el control responda normal.
+
+Recuerda que **el Mini 2 real no esquiva obstáculos**: las ayudas de Peque son solo del juego. El despegue y el aterrizaje están simplificados. Las velocidades y la inclinación máximas de C, N y S siguen los [datos de DJI](https://www.dji.com/support/product/mini-2), pero la respuesta está ajustada a mano. No es una copia exacta del vuelo real ni reemplaza la práctica con supervisión.
+
+## Jugar en otra compu
+
+1. En GitHub, toca **Code → Download ZIP** y descomprímelo. También puedes clonar el repositorio o copiar la carpeta **sin `node_modules` ni `dist`**, pero con `package-lock.json`.
+2. En la otra compu, instala Node.js 24 y Chrome o Edge.
+3. Abre PowerShell en la carpeta y ejecuta `npm ci` (una sola vez, con internet). Después, `npm run dev`.
+4. Para usar el control, instala también el driver y conéctalo como se explica en **Jugar**.
+
+El driver va en **cada compu**. Los récords, los ajustes y el permiso del puerto no se copian: se guardan en cada navegador. Con el control solo lo probamos en Windows.
+
+## Publicarlo en Vercel (opcional)
+
+Es una página estática: no necesita servidor propio, base de datos ni variables de entorno. Los datos del control se leen en el navegador y el juego no los envía a internet.
+
+1. Crea una cuenta en [Vercel](https://vercel.com). El plan Hobby es gratis para [uso personal no comercial](https://vercel.com/docs/plans/hobby).
+2. En esta carpeta, ejecuta `npx vercel login` y después `npx vercel`. Vercel [reconoce los proyectos de Vite](https://vercel.com/docs/frameworks/vite). Si pide la configuración, usa `npm run build` como comando y `dist` como carpeta de salida. En los ajustes del proyecto, elige Node.js 24.
+3. Prueba el enlace. Si todo está bien, publica con `npx vercel --prod`.
+
+Cualquiera que tenga acceso al enlace puede jugar con teclado, sin instalar nada. **Para usar el control** hacen falta una compu con Chrome o Edge, el driver de DJI, un cable de datos y abrir el enlace con `https://`. En cada compu hay que tocar **Conectar control** y elegir el puerto. El control se conecta a la compu donde se juega.
+
+- Para jugar en el enlace se necesita internet. Los récords de `localhost` no pasan a la página publicada.
+- No tiene controles táctiles, así que no está pensado para celulares ni tablets.
+- El enlace puede ser público. No pongas nombres de tu familia en el nombre del proyecto.
+
+## Si algo falla
+
+| Problema | Qué probar |
+|---|---|
+| No aparece el puerto | Usa el USB-C de abajo y otro cable de datos. Reinicia la PC después de instalar el driver. |
+| No se puede abrir el puerto | Cierra DJI Assistant 2 y las otras pestañas del juego. |
+| El puerto no responde | Enciende el control y elige «For Protocol». Si falla con un puerto recordado, vuelve a tocar **Conectar control** para ver la lista. |
+| Se conecta y se desconecta | **Prueba otro puerto USB de la PC**: eso lo resolvió en nuestro caso. También prueba sin hub, con otro cable o con el control cargado. No actualices el control mientras se desconecte. |
+| Un stick no responde bien | Usa **Para papá → Probar control**. Ahí también puedes copiar el diagnóstico. |
+| Va lento | Activa **Para papá → Gráficos livianos** y enchufa la laptop. |
+| No aparece **Pantalla completa** o no funciona | Presiona F11. Esa opción la maneja el navegador: al salir con F11, el juego no se pausa solo. |
+| El puerto 5173 está ocupado | El juego ya está abierto en otra terminal: usa esa o ciérrala con `Ctrl + C`. |
+
+Si se corta el control durante el vuelo, el juego se pausa. Reconéctalo y suelta los sticks para seguir, o continúa con el teclado.
+
+## Para desarrollar
+
+- `npm test`: pruebas automáticas. Úsalo en PowerShell; en Git Bash, Vitest puede fallar si la ruta empieza con `c:` en minúscula.
+- `npm run build`: revisa TypeScript y genera `dist/`.
+- `src/input`: control y teclado. `src/sim`: física, choques y movimiento de los dinosaurios. `src/world`: gráficos y cámaras. `src/game`: reglas, sonido y récords. `src/ui`: pantallas.
+
+La app solo le envía dos comandos al control: activar el modo simulador y pedir la posición de los sticks.
+
+## Créditos
+
+La comunicación con el control es una implementación propia, basada en lo que documentaron estos proyectos (Apache 2.0):
+
+- [usatenko/DjiMini2RCasJoystick](https://github.com/usatenko/DjiMini2RCasJoystick)
+- [IvanYaky/DJI_RC-N1_SIMULATOR_FLY_DCL](https://github.com/IvanYaky/DJI_RC-N1_SIMULATOR_FLY_DCL)
+
+Los gráficos usan [Three.js](https://threejs.org) (MIT).

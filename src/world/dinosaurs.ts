@@ -1,0 +1,321 @@
+import * as THREE from 'three';
+import {
+  ROAR_SECONDS, SPECIES, dinoPose, swayAngle,
+  type DinoHerd, type DinoKind, type Dinosaur, type Section, type SectionName, type SpineNode,
+} from '../sim/dinosaurs';
+
+interface Palette {
+  skin: number;
+  stripe: number;
+  belly: number;
+}
+
+/** Se turnan entre los dinosaurios del mismo tipo. */
+const PALETTES: Record<DinoKind, Palette[]> = {
+  trex: [
+    { skin: 0xe07a3f, stripe: 0xa94a2a, belly: 0xffe0ac },
+    { skin: 0x9a6fd0, stripe: 0x6a45a0, belly: 0xeadcff },
+  ],
+  longneck: [
+    { skin: 0x4fb3bf, stripe: 0x2f8592, belly: 0xd9f5e5 },
+    { skin: 0xf291b2, stripe: 0xd0648c, belly: 0xffe6ee },
+    { skin: 0x6f8fe0, stripe: 0x4967b8, belly: 0xdfe8ff },
+  ],
+  pterosaur: [
+    { skin: 0xe8574f, stripe: 0xffc94d, belly: 0xffe3c2 },
+    { skin: 0x3f7fc9, stripe: 0xffa23f, belly: 0xdceeff },
+    { skin: 0x8a5cc4, stripe: 0x7fe0c3, belly: 0xefe2ff },
+  ],
+};
+
+const SIDES = 14;
+const RINGS_PER_NODE = 5;
+
+const white = new THREE.MeshLambertMaterial({ color: 0xffffff });
+const black = new THREE.MeshLambertMaterial({ color: 0x1a1a1a });
+const mouth = new THREE.MeshLambertMaterial({ color: 0xc94f5d });
+const painted = new THREE.MeshLambertMaterial({ vertexColors: true });
+
+/** Cuerpo redondeado que sigue la columna, con panza clara y rayas en el lomo. */
+function spineGeometry(nodes: readonly SpineNode[], palette: Palette): THREE.BufferGeometry {
+  // x guarda el grosor: así, la curva lo suaviza junto con la posición.
+  const curve = new THREE.CatmullRomCurve3(nodes.map(([y, z, radius]) => new THREE.Vector3(radius, y, z)));
+  const count = (nodes.length - 1) * RINGS_PER_NODE;
+  const belly = nodes[nodes.length - 1]![1] < nodes[0]![1] ? 1 : -1;
+  const skin = new THREE.Color(palette.skin);
+  const stripe = new THREE.Color(palette.stripe);
+  const light = new THREE.Color(palette.belly);
+  const positions: number[] = [];
+  const colors: number[] = [];
+  const indices: number[] = [];
+
+  for (let i = 0; i <= count; i++) {
+    const point = curve.getPoint(i / count);
+    const tangent = curve.getTangent(i / count).setX(0).normalize();
+    const radius = Math.max(0.01, point.x);
+    for (let j = 0; j < SIDES; j++) {
+      const angle = (j / SIDES) * Math.PI * 2;
+      const side = Math.sin(angle);
+      positions.push(
+        Math.cos(angle) * radius,
+        point.y + side * tangent.z * radius,
+        point.z - side * tangent.y * radius,
+      );
+      // Hacia adelante (z negativa), los puntos con `side` positivo quedan abajo.
+      const down = side * belly;
+      const color = down > 0.45 ? light : down < -0.35 && i % 4 === 2 ? stripe : skin;
+      colors.push(color.r, color.g, color.b);
+    }
+  }
+  for (let i = 0; i < count; i++) {
+    for (let j = 0; j < SIDES; j++) {
+      const a = i * SIDES + j;
+      const b = i * SIDES + ((j + 1) % SIDES);
+      indices.push(a, b, a + SIDES, b, b + SIDES, a + SIDES);
+    }
+  }
+
+  // Puntas redondeadas.
+  for (const end of [0, count]) {
+    const point = curve.getPoint(end / count);
+    const outward = curve.getTangent(end / count).setX(0).normalize().multiplyScalar(end === 0 ? -1 : 1);
+    const center = positions.length / 3;
+    positions.push(0, point.y + outward.y * point.x * 0.5, point.z + outward.z * point.x * 0.5);
+    colors.push(skin.r, skin.g, skin.b);
+    for (let j = 0; j < SIDES; j++) {
+      const a = end * SIDES + j;
+      const b = end * SIDES + ((j + 1) % SIDES);
+      if (end === 0) indices.push(center, b, a);
+      else indices.push(center, a, b);
+    }
+  }
+
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+  geometry.setIndex(indices);
+  geometry.computeVertexNormals();
+  return geometry;
+}
+
+function addMesh(
+  parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0,
+): THREE.Mesh {
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.position.set(x, y, z);
+  mesh.castShadow = true;
+  parent.add(mesh);
+  return mesh;
+}
+
+/** Tubo entre dos puntos: sirve para patas y brazos. */
+function addTube(
+  parent: THREE.Object3D, material: THREE.Material,
+  from: THREE.Vector3, to: THREE.Vector3, start: number, end: number,
+): void {
+  const direction = to.clone().sub(from);
+  const tube = addMesh(parent, new THREE.CylinderGeometry(end, start, direction.length(), 10), material);
+  tube.position.copy(from).add(to).multiplyScalar(0.5);
+  tube.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), direction.normalize());
+  addMesh(parent, new THREE.SphereGeometry(end, 10, 8), material, to.x, to.y, to.z);
+}
+
+function addEyes(parent: THREE.Object3D, x: number, y: number, z: number, size: number): void {
+  for (const side of [-1, 1]) {
+    addMesh(parent, new THREE.SphereGeometry(size, 12, 10), white, side * x, y, z);
+    addMesh(
+      parent, new THREE.SphereGeometry(size * 0.6, 10, 8), black,
+      side * (x + size * 0.38), y + size * 0.08, z - size * 0.45,
+    );
+  }
+}
+
+class DinoView {
+  readonly group = new THREE.Group();
+  private readonly sections: { section: Section; pivot: THREE.Group }[] = [];
+  private readonly parts = {} as Record<SectionName, THREE.Group>;
+  private readonly skin: THREE.MeshLambertMaterial;
+  private readonly legs: THREE.Group[] = [];
+  private readonly wings: THREE.Group[] = [];
+  private jaw?: THREE.Group;
+
+  constructor(private readonly dino: Dinosaur, private readonly palette: Palette) {
+    const { kind, scale } = dino.spec;
+    this.skin = new THREE.MeshLambertMaterial({ color: palette.skin });
+    this.group.rotation.order = 'YXZ';
+    this.group.scale.setScalar(scale);
+
+    for (const section of SPECIES[kind].sections) {
+      // El giro va en el primer punto. Adentro se usan las mismas medidas que en el cuerpo.
+      const pivot = new THREE.Group();
+      const part = new THREE.Group();
+      pivot.position.z = section.nodes[0]![1];
+      part.position.z = -pivot.position.z;
+      pivot.add(part);
+      this.group.add(pivot);
+      addMesh(part, spineGeometry(section.nodes, palette), painted);
+      this.sections.push({ section, pivot });
+      this.parts[section.name] = part;
+    }
+
+    if (kind === 'trex') this.buildTrex();
+    else if (kind === 'longneck') this.buildLongneck();
+    else this.buildPterosaur();
+  }
+
+  update(alpha: number, time: number): void {
+    const { dino } = this;
+    const clock = THREE.MathUtils.lerp(dino.previousClock, dino.clock, alpha);
+    const pose = dinoPose(dino.spec, clock);
+    this.group.position.set(pose.x, pose.y, pose.z);
+    this.group.rotation.y = pose.yaw;
+    for (const { section, pivot } of this.sections) {
+      pivot.rotation.y = swayAngle(section, dino.spec, clock);
+    }
+    this.legs.forEach((leg, i) => {
+      leg.rotation.x = (i % 2 ? 1 : -1) * 0.3 * Math.sin(clock * 1.9);
+    });
+    // Las alas usan el tiempo del juego: siguen aleteando aunque el pterosaurio se detenga.
+    this.wings.forEach((wing, i) => {
+      wing.rotation.z = (i % 2 ? 1 : -1) * 0.28 * Math.sin(time * 4 + dino.spec.start);
+    });
+    if (this.jaw) {
+      const open = Math.sin((dino.roarTime / ROAR_SECONDS) * Math.PI);
+      this.jaw.rotation.x = -0.08 - open * 0.4;
+    }
+  }
+
+  private buildTrex(): void {
+    const { neck, body } = this.parts;
+    addEyes(neck, 0.5, 4.62, -3.1, 0.2);
+    for (const side of [-1, 1]) {
+      addMesh(neck, new THREE.SphereGeometry(0.05, 8, 6), black, side * 0.16, 4.32, -4.3);
+
+      addTube(
+        body, this.skin,
+        new THREE.Vector3(side * 0.6, 2.75, -1.6), new THREE.Vector3(side * 0.75, 2.3, -2), 0.15, 0.11,
+      );
+      addTube(
+        body, this.skin,
+        new THREE.Vector3(side * 0.75, 2.3, -2), new THREE.Vector3(side * 0.68, 2.2, -2.35), 0.1, 0.08,
+      );
+
+      const leg = new THREE.Group();
+      leg.position.set(side * 0.8, 2.4, 0);
+      this.group.add(leg);
+      addMesh(leg, new THREE.SphereGeometry(0.62, 14, 10), this.skin, 0, -0.1, 0).scale.set(0.75, 1.15, 1);
+      addTube(leg, this.skin, new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, -1.15, -0.3), 0.45, 0.28);
+      addTube(leg, this.skin, new THREE.Vector3(0, -1.15, -0.3), new THREE.Vector3(0, -2.15, 0.1), 0.27, 0.19);
+      addMesh(leg, new THREE.BoxGeometry(0.5, 0.22, 0.85), this.skin, 0, -2.29, -0.2);
+      for (const toe of [-0.17, 0, 0.17]) {
+        const claw = addMesh(leg, new THREE.ConeGeometry(0.07, 0.22, 8), white, toe, -2.32, -0.7);
+        claw.rotation.x = -Math.PI / 2;
+      }
+      this.legs.push(leg);
+    }
+
+    this.jaw = new THREE.Group();
+    this.jaw.position.set(0, 3.72, -2.95);
+    neck.add(this.jaw);
+    const jawNodes: SpineNode[] = [[0, 0.1, 0.3], [-0.05, -0.6, 0.28], [0.02, -1.25, 0.2]];
+    addMesh(this.jaw, spineGeometry(jawNodes, { ...this.palette, stripe: this.palette.skin }), painted);
+    addMesh(this.jaw, new THREE.BoxGeometry(0.34, 0.05, 0.95), mouth, 0, 0.21, -0.65);
+
+    const tooth = new THREE.ConeGeometry(0.05, 0.16, 6);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        const upper = addMesh(neck, tooth, white, side * (0.38 - i * 0.04), 3.74, -3.4 - i * 0.24);
+        upper.rotation.x = Math.PI;
+      }
+    }
+  }
+
+  private buildLongneck(): void {
+    const { neck } = this.parts;
+    addEyes(neck, 0.31, 7.28, -4.3, 0.14);
+    for (const side of [-1, 1]) {
+      addMesh(neck, new THREE.SphereGeometry(0.035, 8, 6), black, side * 0.14, 7.2, -4.84);
+      for (const { from, to, radius } of SPECIES.longneck.limbs) {
+        addTube(
+          this.group, this.skin,
+          new THREE.Vector3(from.x * side, from.y, from.z),
+          new THREE.Vector3(to.x * side, 0.12, to.z),
+          radius * 1.15, radius * 0.85,
+        );
+        // Redondea la unión de la pata con el cuerpo.
+        addMesh(
+          this.group, new THREE.SphereGeometry(radius * 1.15, 14, 10), this.skin,
+          from.x * side, from.y, from.z,
+        );
+        addMesh(
+          this.group, new THREE.CylinderGeometry(radius, radius * 1.1, 0.24, 14), this.skin,
+          to.x * side, 0.12, to.z,
+        );
+        for (const toe of [-0.2, 0, 0.2]) {
+          addMesh(
+            this.group, new THREE.SphereGeometry(0.09, 8, 6), white,
+            to.x * side + toe, 0.09, to.z - Math.sqrt(radius ** 2 - toe ** 2) - 0.02,
+          );
+        }
+      }
+    }
+  }
+
+  private buildPterosaur(): void {
+    const { neck } = this.parts;
+    addEyes(neck, 0.17, 0.5, -1.55, 0.08);
+    const accent = new THREE.MeshLambertMaterial({ color: this.palette.stripe });
+    const crest = addMesh(neck, new THREE.ConeGeometry(0.15, 1, 10), accent, 0, 0.78, -1.02);
+    crest.scale.x = 0.5;
+    crest.rotation.x = 1.05;
+
+    // Ala plana: x va hacia la punta y z hacia atrás.
+    const outline = [[0, -0.5], [1.1, -0.65], [2.4, -0.1], [2.2, 0.15], [1.4, 0.25], [0.6, 0.5], [0, 0.6]];
+    const wingShape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x!, z!)));
+    const wingGeometry = new THREE.ShapeGeometry(wingShape).rotateX(Math.PI / 2);
+    // Con un poco de luz propia, las alas no se ven oscuras desde abajo.
+    const membrane = new THREE.MeshLambertMaterial({
+      color: this.palette.stripe,
+      emissive: this.palette.stripe,
+      emissiveIntensity: 0.45,
+      side: THREE.DoubleSide,
+    });
+
+    for (const side of [1, -1]) {
+      const wing = new THREE.Group();
+      wing.position.x = side * 0.15;
+      this.group.add(wing);
+      addMesh(wing, wingGeometry, membrane).scale.x = side;
+      const elbow = new THREE.Vector3(side * 1.1, 0.02, -0.65);
+      addTube(wing, this.skin, new THREE.Vector3(0, 0.02, -0.5), elbow, 0.09, 0.06);
+      addTube(wing, this.skin, elbow, new THREE.Vector3(side * 2.4, 0.02, -0.1), 0.06, 0.03);
+      this.wings.push(wing);
+
+      addTube(
+        this.group, this.skin,
+        new THREE.Vector3(side * 0.12, -0.05, 0.5), new THREE.Vector3(side * 0.2, -0.12, 1.2), 0.07, 0.04,
+      );
+    }
+  }
+}
+
+/** Todos los dinosaurios del parque. */
+export class HerdView {
+  readonly group = new THREE.Group();
+  private readonly views: DinoView[];
+
+  constructor(herd: DinoHerd) {
+    const used: Record<DinoKind, number> = { trex: 0, longneck: 0, pterosaur: 0 };
+    this.views = herd.dinos.map((dino) => {
+      const palettes = PALETTES[dino.spec.kind];
+      const palette = palettes[used[dino.spec.kind]++ % palettes.length]!;
+      return new DinoView(dino, palette);
+    });
+    this.group.add(...this.views.map((view) => view.group));
+  }
+
+  update(alpha: number, time: number): void {
+    if (!this.group.visible) return;
+    for (const view of this.views) view.update(alpha, time);
+  }
+}
