@@ -12,6 +12,8 @@ export class CameraRig {
   view: CameraView = 'chase';
   /** Inclinación de la cámara del drone: de 0 (al frente) a -90° (hacia abajo). */
   gimbal = 0;
+  /** La cámara saltó de lugar: el desenfoque no debe unir los dos puntos. */
+  jumped = true;
   private followYaw = 0;
   private readonly desired = new THREE.Vector3();
   private readonly offset = new THREE.Vector3();
@@ -22,11 +24,13 @@ export class CameraRig {
 
   toggle(): void {
     this.view = this.view === 'chase' ? 'fpv' : 'chase';
+    this.jumped = true;
   }
 
   /** Se ubica de inmediato detrás del drone, sin deslizarse. */
   snap(yaw: number): void {
     this.followYaw = yaw;
+    this.jumped = true;
   }
 
   update(

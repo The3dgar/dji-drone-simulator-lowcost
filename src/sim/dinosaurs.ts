@@ -2,7 +2,7 @@ import { surfaceOf, type Collider, type Vec3 } from './collisions';
 
 /** Movimiento y choques de los dinosaurios. No depende de los gráficos. */
 
-export type DinoKind = 'trex' | 'longneck' | 'pterosaur';
+export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor';
 export type SectionName = 'body' | 'neck' | 'tail';
 
 /** Punto de la columna: altura, posición (negativa hacia adelante) y grosor. */
@@ -86,6 +86,23 @@ export const SPECIES: Record<DinoKind, Species> = {
     ],
     limbs: [{ from: { x: 0.2, y: 0, z: -0.2 }, to: { x: 2.1, y: 0, z: -0.2 }, radius: 0.2 }],
   },
+  raptor: {
+    sections: [
+      {
+        name: 'body', sway: 0, swaySpeed: 0,
+        nodes: [[0.95, 0.35, 0.22], [0.97, 0.05, 0.28], [1, -0.3, 0.27], [1.08, -0.55, 0.2]],
+      },
+      {
+        name: 'neck', sway: 0.16, swaySpeed: 1.3,
+        nodes: [[1.08, -0.5, 0.19], [1.32, -0.68, 0.13], [1.5, -0.82, 0.17], [1.47, -1.04, 0.12], [1.43, -1.25, 0.07]],
+      },
+      {
+        name: 'tail', sway: 0.2, swaySpeed: 1.7,
+        nodes: [[0.95, 0.3, 0.21], [0.98, 0.65, 0.13], [1.04, 1.1, 0.08], [1.1, 1.6, 0.03]],
+      },
+    ],
+    limbs: [{ from: { x: 0.2, y: 0.85, z: 0 }, to: { x: 0.2, y: 0.12, z: 0 }, radius: 0.12 }],
+  },
 };
 
 export interface DinoSpec {
@@ -100,6 +117,8 @@ export interface DinoSpec {
   speed: number;
   /** Ángulo inicial del recorrido. Si está parado, es hacia dónde mira. */
   start: number;
+  /** Los de la misma manada se detienen y siguen todos juntos. */
+  pack?: string;
 }
 
 /** Lejos de los caminos de los aros. Los árboles también dejan libres estas zonas. */
@@ -112,6 +131,10 @@ export const DINOS: readonly DinoSpec[] = [
   { kind: 'pterosaur', scale: 1, x: 0, z: -22, altitude: 11, walk: 15, speed: 3.5, start: -2 },
   { kind: 'pterosaur', scale: 1.2, x: 4, z: -14, altitude: 14, walk: 22, speed: 4, start: 1 },
   { kind: 'pterosaur', scale: 0.8, x: -18, z: 12, altitude: 11, walk: 14, speed: 3, start: 3 },
+  ...[0, 1, 2].map((i): DinoSpec => ({
+    kind: 'raptor', scale: 1, x: -26, z: 4, altitude: 0,
+    walk: 4, speed: 1.6, start: (i / 3) * Math.PI * 2, pack: 'raptors',
+  })),
 ];
 
 /** Distancia (m) al drone a partir de la cual el dinosaurio se detiene. */
@@ -181,9 +204,11 @@ export class Dinosaur {
     return Math.min(...this.colliders.map((collider) => surfaceOf(collider, point).distance));
   }
 
-  /** Devuelve true si empieza a rugir. */
-  step(dt: number, drone: Vec3): boolean {
-    const distance = this.distanceTo(drone);
+  /**
+   * Devuelve true si empieza a rugir. `distance` es la distancia al drone:
+   * en una manada, la del que está más cerca.
+   */
+  step(dt: number, drone: Vec3, distance = this.distanceTo(drone)): boolean {
     const change = dt / PACE_TIME;
     this.pace =
       distance < PERSONAL_SPACE ? Math.max(0, this.pace - change) : Math.min(1, this.pace + change);
@@ -247,10 +272,19 @@ export class DinoHerd {
 
   /** Devuelve true si algún T-rex empieza a rugir. */
   step(dt: number, drone: Vec3): boolean {
+    // Comparten recorrido: si uno se detuviera solo, el de atrás lo atravesaría.
+    const nearest = new Map<string, number>();
+    const distances = this.dinos.map((dino) => {
+      const distance = dino.distanceTo(drone);
+      const { pack } = dino.spec;
+      if (pack) nearest.set(pack, Math.min(distance, nearest.get(pack) ?? Infinity));
+      return distance;
+    });
     let roar = false;
-    for (const dino of this.dinos) {
-      if (dino.step(dt, drone)) roar = true;
-    }
+    this.dinos.forEach((dino, i) => {
+      const { pack } = dino.spec;
+      if (dino.step(dt, drone, pack ? nearest.get(pack) : distances[i])) roar = true;
+    });
     return roar;
   }
 }

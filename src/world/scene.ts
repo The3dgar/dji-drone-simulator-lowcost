@@ -2,13 +2,19 @@ import * as THREE from 'three';
 import { surfaceHeight, type Collider } from '../sim/collisions';
 import type { DinoHerd } from '../sim/dinosaurs';
 import { DRONE_RADIUS, type FlightModel } from '../sim/flightModel';
+import { SUN_DIRECTION, createAtmosphere } from './atmosphere';
+import { Birds } from './birds';
 import { CameraRig } from './cameras';
 import { HerdView } from './dinosaurs';
 import { DroneView } from './drone';
+import { Grass } from './grass';
+import { Leaves } from './leaves';
+import { MotionBlur } from './motionBlur';
 import { createPark, RingsView } from './park';
+import { Wind } from './wind';
 
-const SKY = 0xa9defa;
-const SUN_OFFSET = new THREE.Vector3(14, 26, 10);
+/** Distancia de la luz al punto que ilumina. */
+const SUN_OFFSET = SUN_DIRECTION.clone().multiplyScalar(31);
 
 export class GameScene {
   readonly cameras = new CameraRig();
@@ -18,17 +24,23 @@ export class GameScene {
   private readonly scene = new THREE.Scene();
   private readonly drone = new DroneView();
   private readonly dinos: HerdView;
-  private readonly sun = new THREE.DirectionalLight(0xfff3d6, 2.4);
+  private readonly sun = new THREE.DirectionalLight(0xfff0d2, 2.9);
   private readonly blob: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   private readonly position = new THREE.Vector3();
+  private readonly wind = new Wind();
+  private readonly grass = new Grass(this.wind);
+  private readonly birds = new Birds(this.wind);
+  private readonly leaves: Leaves | null;
+  private readonly blur: MotionBlur;
+  private useBlur = false;
   private time = 0;
 
   constructor(canvas: HTMLCanvasElement, herd: DinoHerd) {
     this.dinos = new HerdView(herd);
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
-    this.scene.background = new THREE.Color(SKY);
-    this.scene.fog = new THREE.Fog(SKY, 70, 190);
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    createAtmosphere(this.renderer, this.scene);
 
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(1024, 1024);
@@ -46,20 +58,31 @@ export class GameScene {
     this.blob.rotation.x = -Math.PI / 2;
 
     this.scene.add(
-      new THREE.HemisphereLight(0xffffff, 0x6b9a5b, 1.7),
+      new THREE.HemisphereLight(0xfff8ec, 0x8a9a5b, 1.15),
       this.sun,
       this.sun.target,
-      createPark(),
+      createPark(this.wind),
+      this.grass.mesh,
+      this.birds.mesh,
       this.rings.group,
       this.dinos.group,
       this.drone.group,
       this.blob,
     );
+    this.leaves = Leaves.create(this.renderer, this.wind);
+    if (this.leaves) this.scene.add(this.leaves.mesh);
+    this.blur = new MotionBlur(this.renderer);
     addEventListener('resize', () => this.resize());
     this.resize();
+    // Prepara los shaders en el menú, para que no haya tirones al despegar.
+    this.renderer.compile(this.scene, this.cameras.camera);
   }
 
-  setLowQuality(low: boolean): void {
+  setQuality(low: boolean, motionBlur: boolean): void {
+    this.useBlur = motionBlur && !low;
+    this.grass.setLowQuality(low);
+    this.birds.setLowQuality(low);
+    if (this.leaves) this.leaves.mesh.visible = !low;
     this.renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 1.5));
     this.sun.castShadow = !low;
     this.resize();
@@ -105,11 +128,22 @@ export class GameScene {
     this.sun.target.position.set(snap(this.position.x), 0, snap(this.position.z));
     this.sun.position.copy(this.sun.target.position).add(SUN_OFFSET);
 
+    this.wind.update(model, this.position, bottom - floor, this.time, seconds);
+    this.grass.update(this.cameras.camera);
+    this.leaves?.update(this.position, seconds);
+
+    if (this.cameras.jumped) this.blur.reset();
+    this.cameras.jumped = false;
     this.renderer.render(this.scene, this.cameras.camera);
+    if (this.useBlur) {
+      this.blur.apply(this.cameras.camera, this.drone.group.visible ? this.position : null, seconds);
+    }
   }
 
   private resize(): void {
     this.renderer.setSize(innerWidth, innerHeight);
+    const { width, height } = this.renderer.domElement;
+    this.blur.resize(width, height);
     this.cameras.camera.aspect = innerWidth / innerHeight;
     this.cameras.camera.updateProjectionMatrix();
   }

@@ -13,20 +13,78 @@ export interface Tree {
   crownY: number;
 }
 
+export type HouseStyle = 'brick' | 'wood' | 'colonial' | 'modern';
+
 export interface House {
   x: number;
   z: number;
-  color: number;
+  style: HouseStyle;
+  /** 1 si el frente mira hacia +z; -1 si la casa está girada media vuelta. */
+  facing: 1 | -1;
+}
+
+/** Caja en medidas de la casa: centro y tamaño, con `bottom` como altura de abajo. */
+export interface Block {
+  x: number;
+  z: number;
+  width: number;
+  depth: number;
+  bottom: number;
+  height: number;
+}
+
+/** Medidas de cada estilo. Las usan los gráficos y los choques. El frente mira hacia +z. */
+export interface HousePlan {
+  /** Cuerpo de la casa. El primero sostiene el techo a dos aguas, si lo hay. */
+  walls: readonly Block[];
+  /** Techo a dos aguas con la cumbrera a lo largo de x. `z` y `depth` incluyen los aleros. */
+  gable?: { z: number; depth: number; width: number; bottom: number; height: number };
+  /** Techos planos. */
+  slabs: readonly Block[];
+  chimney?: Block;
+  porch?: Block;
+  posts?: readonly Block[];
+  balcony?: Block;
 }
 
 export const TRUNK_RADIUS = 0.25;
-export const HOUSE = { width: 6, depth: 5, walls: 3, roof: 2, eaves: 0.4 };
+/** Espacio máximo que ocupa una casa, con aleros. */
+export const HOUSE_FOOTPRINT = { width: 6.8, depth: 5.8 };
+
+const block = (x: number, z: number, width: number, depth: number, bottom: number, height: number): Block =>
+  ({ x, z, width, depth, bottom, height });
+
+export const HOUSE_PLANS: Record<HouseStyle, HousePlan> = {
+  brick: {
+    walls: [block(0, 0, 6, 4.8, 0, 2.7)],
+    gable: { z: 0, depth: 5.6, width: 6.6, bottom: 2.6, height: 2.6 },
+    slabs: [],
+    chimney: block(2, -0.9, 0.8, 0.7, 2.7, 3),
+  },
+  wood: {
+    walls: [block(0, -0.7, 6.2, 3.8, 0, 2.9)],
+    gable: { z: 0, depth: 5.8, width: 6.8, bottom: 2.8, height: 1.5 },
+    slabs: [],
+    porch: block(0, 2, 6.2, 1.6, 0, 0.3),
+    posts: [-2.8, -1, 1, 2.8].map((x) => block(x, 2.55, 0.3, 0.3, 0.3, 2.6)),
+  },
+  colonial: {
+    walls: [block(0, -0.4, 6, 4.4, 0, 4.6)],
+    gable: { z: -0.2, depth: 5.4, width: 6.6, bottom: 4.5, height: 1.2 },
+    slabs: [],
+    balcony: block(0, 2.2, 3.6, 0.8, 2.45, 1.05),
+  },
+  modern: {
+    walls: [block(-0.8, 0, 4.6, 4.8, 0, 3), block(2.2, -0.5, 2, 3.8, 0, 2.5)],
+    slabs: [block(-0.8, 0, 5.2, 5.6, 3, 0.25), block(2.4, -0.5, 1.9, 4.2, 2.5, 0.2)],
+  },
+};
 
 export const HOUSES: House[] = [
-  { x: -22, z: -8, color: 0xf2c078 },
-  { x: 24, z: -36, color: 0x8ecae6 },
-  { x: 16, z: 16, color: 0xf4978e },
-  { x: -10, z: 12, color: 0xcdb4db },
+  { x: -22, z: -8, style: 'brick', facing: 1 },
+  { x: 24, z: -36, style: 'wood', facing: 1 },
+  { x: 16, z: 16, style: 'colonial', facing: -1 },
+  { x: -10, z: 12, style: 'modern', facing: -1 },
 ];
 
 /** Cercas: centro, ancho (x) y largo (z). */
@@ -99,29 +157,30 @@ function box(x: number, z: number, width: number, depth: number, bottom: number,
   };
 }
 
+const ROOF_LAYERS = 6;
+
+/** Obstáculos de una casa. El techo a dos aguas se arma con capas cada vez más angostas. */
+export function houseColliders({ x, z, style, facing }: House): Collider[] {
+  const { walls, gable, slabs, chimney, porch, posts = [], balcony } = HOUSE_PLANS[style];
+  const blocks = [...walls, ...slabs, ...posts, chimney, porch, balcony].filter((b) => b !== undefined);
+  const colliders = blocks.map((b) =>
+    box(x + b.x * facing, z + b.z * facing, b.width, b.depth, b.bottom, b.bottom + b.height),
+  );
+  if (gable) {
+    for (let i = 0; i < ROOF_LAYERS; i++) {
+      const size = 1 - (i + 0.5) / ROOF_LAYERS;
+      const layer = (n: number) => gable.bottom + (gable.height * n) / ROOF_LAYERS;
+      colliders.push(box(x, z + gable.z * facing, gable.width, gable.depth * size, layer(i), layer(i + 1)));
+    }
+  }
+  return colliders;
+}
+
 export const PARK_COLLIDERS: Collider[] = [
   ...TREES.flatMap((t): Collider[] => [
     { type: 'cylinder', x: t.x, z: t.z, radius: TRUNK_RADIUS, bottom: 0, top: t.trunk },
     { type: 'sphere', center: { x: t.x, y: t.crownY, z: t.z }, radius: t.crown },
   ]),
-  ...HOUSES.flatMap(({ x, z }) => {
-    const { width, depth, walls, roof, eaves } = HOUSE;
-    const layers = 4;
-    return [
-      box(x, z, width, depth, 0, walls),
-      // El techo es una pirámide. Para los choques se usan capas cada vez más chicas.
-      ...Array.from({ length: layers }, (_, i) => {
-        const size = 1 - (i + 0.5) / layers;
-        return box(
-          x,
-          z,
-          (width + eaves * 2) * size,
-          (depth + eaves * 2) * size,
-          walls + (roof * i) / layers,
-          walls + (roof * (i + 1)) / layers,
-        );
-      }),
-    ];
-  }),
+  ...HOUSES.flatMap(houseColliders),
   ...FENCES.map((f) => box(f.x, f.z, f.width, f.depth, 0, FENCE_HEIGHT)),
 ];

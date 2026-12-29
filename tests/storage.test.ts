@@ -29,6 +29,16 @@ describe('récords y ajustes', () => {
     }
   });
 
+  it('recuerda el desenfoque y respeta si el sistema pide menos movimiento', () => {
+    expect(loadSettings().motionBlur).toBe(true);
+    vi.stubGlobal('matchMedia', () => ({ matches: true }));
+    expect(loadSettings().motionBlur).toBe(false);
+    localStorage.setItem('drone.settings', '{"motionBlur":"x"}');
+    expect(loadSettings().motionBlur).toBe(false);
+    saveSettings({ ...loadSettings(), motionBlur: true });
+    expect(loadSettings().motionBlur).toBe(true);
+  });
+
   it('sigue funcionando si el navegador no deja guardar', () => {
     const blocked = () => {
       throw new Error('bloqueado');

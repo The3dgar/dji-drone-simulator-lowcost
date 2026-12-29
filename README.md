@@ -64,9 +64,17 @@ En el menú de inicio, **Mostrar dinosaurios** los prende o apaga todos juntos. 
 
 - **T-rex (2):** caminan en círculos. Si te acercas, rugen suave una vez; para que vuelvan a rugir, hay que alejarse.
 - **Cuellos largos (3):** mueven el cuello y la cola. Uno está en medio del circuito de Peque.
+- **Velociraptors (3):** trotan en círculo, en manada. Si te acercas a uno, se detienen los tres.
 - **Pterosaurios (3):** vuelan en círculos, por encima del límite de altura de las ayudas de Peque.
 
 No atacan ni persiguen, y se detienen cuando el drone está cerca (a menos de 2,5 m). Son sólidos: se puede chocar con ellos, pero no aterrizar encima. Los caminos directos entre los aros quedan libres.
+
+### El parque 🏡🐦
+
+- **Casas:** hay cuatro distintas: de ladrillo, de madera con porche, colonial y moderna. En la moderna puedes aterrizar sobre el techo plano.
+- **Aire del drone:** si vuelas bajo, el pasto se dobla y las hojas salen volando.
+- **Pájaros:** hay tres bandadas en el cielo. Se apartan si te acercas y no se puede chocar con ellas.
+- **Desenfoque:** el fondo se difumina un poco al ir rápido. Si marea, apágalo en **Para papá**. Viene apagado si tu sistema pide reducir el movimiento.
 
 ## Después de jugar y antes de volar de verdad
 
@@ -110,7 +118,7 @@ Cualquiera que tenga acceso al enlace puede jugar con teclado, sin instalar nada
 | El puerto no responde | Enciende el control y elige «For Protocol». Si falla con un puerto recordado, vuelve a tocar **Conectar control** para ver la lista. |
 | Se conecta y se desconecta | **Prueba otro puerto USB de la PC**: eso lo resolvió en nuestro caso. También prueba sin hub, con otro cable o con el control cargado. No actualices el control mientras se desconecte. |
 | Un stick no responde bien | Usa **Para papá → Probar control**. Ahí también puedes copiar el diagnóstico. |
-| Va lento | Activa **Para papá → Gráficos livianos** y enchufa la laptop. |
+| Va lento | Enchufa la laptop y activa **Para papá → Gráficos livianos**: quita el desenfoque, las hojas, las sombras y parte del pasto y de los pájaros. |
 | No aparece **Pantalla completa** o no funciona | Presiona F11. Esa opción la maneja el navegador: al salir con F11, el juego no se pausa solo. |
 | El puerto 5173 está ocupado | El juego ya está abierto en otra terminal: usa esa o ciérrala con `Ctrl + C`. |
 

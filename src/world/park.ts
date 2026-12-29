@@ -1,9 +1,11 @@
 import * as THREE from 'three';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Ring } from '../game/ringCourse';
 import { PARK_LIMIT } from '../sim/flightModel';
-import { FENCES, FENCE_HEIGHT, HOUSE, HOUSES, TREES, TRUNK_RADIUS, seededRandom } from './parkLayout';
-
-const lambert = (color: number) => new THREE.MeshLambertMaterial({ color });
+import { createHouse } from './houses';
+import { matteGround, plain, textured } from './materials';
+import { FENCES, FENCE_HEIGHT, HOUSES, TREES, TRUNK_RADIUS, seededRandom } from './parkLayout';
+import { WASH_GLSL, type Wind } from './wind';
 
 /** Dibuja muchas copias de una forma en una sola pasada. */
 function instances<T>(
@@ -25,19 +27,21 @@ function instances<T>(
   return mesh;
 }
 
-export function createPark(): THREE.Group {
+export function createPark(wind: Wind): THREE.Group {
   const park = new THREE.Group();
   const random = seededRandom(21);
 
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), lambert(0x7cc66a));
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(1600, 1600), matteGround(0x78b856, 520));
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
+  // Se dibuja al final: así no se calcula lo que queda tapado.
+  ground.renderOrder = 1;
   park.add(ground);
 
   // Manchas de césped: ayudan a notar el movimiento y la altura.
   const patches = instances(
     new THREE.CircleGeometry(1, 20),
-    lambert(0x6fb95f),
+    matteGround(0x6ba94c),
     Array.from({ length: 70 }, () => [random(), random(), random()] as const),
     (object, [x, z, size]) => {
       object.position.set((x - 0.5) * PARK_LIMIT * 2, 0.01, (z - 0.5) * PARK_LIMIT * 2);
@@ -46,11 +50,12 @@ export function createPark(): THREE.Group {
     },
   );
   patches.receiveShadow = true;
+  patches.renderOrder = 1;
   park.add(patches);
 
   const flowers = instances(
-    new THREE.SphereGeometry(0.1, 6, 4),
-    lambert(0xffffff),
+    new THREE.SphereGeometry(0.1, 8, 6),
+    plain(0xffffff, 0.5),
     Array.from({ length: 260 }, () => [random(), random()] as const),
     (object, [x, z]) => object.position.set((x - 0.5) * PARK_LIMIT * 2, 0.1, (z - 0.5) * PARK_LIMIT * 2),
   );
@@ -59,15 +64,15 @@ export function createPark(): THREE.Group {
   park.add(flowers);
 
   const trunks = instances(
-    new THREE.CylinderGeometry(TRUNK_RADIUS * 0.8, TRUNK_RADIUS, 1, 8),
-    lambert(0x8a5a3b),
+    new THREE.CylinderGeometry(TRUNK_RADIUS * 0.8, TRUNK_RADIUS, 1, 10),
+    textured('bark', { color: 0x8a5a3b }),
     TREES,
     (object, tree) => {
       object.position.set(tree.x, tree.trunk / 2, tree.z);
       object.scale.y = tree.trunk;
     },
   );
-  const crowns = instances(new THREE.IcosahedronGeometry(1, 2), lambert(0xffffff), TREES, (object, tree) => {
+  const crowns = instances(crownGeometry(), leavesMaterial(wind), TREES, (object, tree) => {
     object.position.set(tree.x, tree.crownY, tree.z);
     object.scale.setScalar(tree.crown);
   });
@@ -76,101 +81,103 @@ export function createPark(): THREE.Group {
   trunks.castShadow = crowns.castShadow = true;
   park.add(trunks, crowns);
 
-  for (const house of HOUSES) park.add(createHouse(house.x, house.z, house.color));
+  for (const house of HOUSES) park.add(createHouse(house));
 
-  const wood = lambert(0xc49a6c);
-  for (const fence of FENCES) park.add(createFence(fence.x, fence.z, fence.width, fence.depth, wood));
-  for (const side of [-1, 1]) {
-    const edge = side * (PARK_LIMIT + 1);
-    park.add(createFence(edge, 0, 0.2, PARK_LIMIT * 2 + 2, wood));
-    park.add(createFence(0, edge, PARK_LIMIT * 2 + 2, 0.2, wood));
-  }
-
+  park.add(createFences());
   park.add(createPad());
+  // Nada de esto se mueve: no hace falta recalcular su posición en cada cuadro.
+  park.updateMatrixWorld(true);
+  park.traverse((object) => {
+    object.matrixAutoUpdate = object.matrixWorldAutoUpdate = false;
+  });
 
-  const clouds = instances(
-    new THREE.IcosahedronGeometry(1, 2),
-    new THREE.MeshBasicMaterial({ color: 0xffffff, fog: false }),
-    Array.from({ length: 42 }, (_, i) => [i, random(), random()] as const),
-    (object, [i, a, b]) => {
-      const cloud = Math.floor(i / 3);
-      const angle = (cloud / 14) * Math.PI * 2;
-      const distance = 130 + (cloud % 3) * 18;
-      object.position.set(
-        Math.cos(angle) * distance + ((i % 3) - 1) * 7,
-        50 + (cloud % 4) * 7 + a * 2,
-        Math.sin(angle) * distance,
-      );
-      object.scale.set(8 + b * 3, 3 + a, 5);
-    },
-  );
-  park.add(clouds);
   return park;
 }
 
-function createHouse(x: number, z: number, color: number): THREE.Group {
-  const { width, depth, walls, roof, eaves } = HOUSE;
-  const house = new THREE.Group();
-  house.position.set(x, 0, z);
-
-  const body = new THREE.Mesh(new THREE.BoxGeometry(width, walls, depth), lambert(color));
-  body.position.y = walls / 2;
-  body.castShadow = body.receiveShadow = true;
-
-  // El cono de 4 lados, girado 45°, forma un techo con los mismos bordes que los choques.
-  const roofGeometry = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4);
-  const top = new THREE.Mesh(roofGeometry, lambert(0xb5524a));
-  top.scale.set(width + eaves * 2, roof, depth + eaves * 2);
-  top.position.y = walls + roof / 2;
-  top.castShadow = true;
-  house.add(body, top);
-
-  const glass = lambert(0xd8f3ff);
-  for (const side of [-1, 1]) {
-    const door = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2), lambert(0x6b4532));
-    door.position.set(0, 1, side * (depth / 2 + 0.01));
-    if (side < 0) door.rotation.y = Math.PI;
-    house.add(door);
-    for (const offset of [-1.9, 1.9]) {
-      const pane = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), glass);
-      pane.position.set(offset, 1.8, side * (depth / 2 + 0.01));
-      pane.rotation.y = door.rotation.y;
-      house.add(pane);
-    }
-  }
-  return house;
+/** Las copas se mecen con la brisa y se apartan un poco del drone. Los choques no cambian. */
+function leavesMaterial(wind: Wind): THREE.Material {
+  const material = textured('leaves', { size: 0.4 });
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, wind.uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + WASH_GLSL)
+      .replace('#include <begin_vertex>', /* glsl */ `#include <begin_vertex>
+        vec3 tree = instanceMatrix[3].xyz;
+        vec3 fromDrone = tree - washAt;
+        vec2 sway = breeze(tree.xz) * 0.25
+          + normalize(fromDrone.xz + 0.0001) * 0.12 * exp(-dot(fromDrone, fromDrone) * 0.12);
+        float flutter = sin(windTime * 6.0 + dot(position, vec3(9.0, 7.0, 8.0))) * 0.012;
+        transformed.xz += sway * (position.y * 0.5 + 0.5);
+        transformed += normal * flutter;`);
+  };
+  return material;
 }
 
-function createFence(x: number, z: number, width: number, depth: number, material: THREE.Material): THREE.Group {
-  const fence = new THREE.Group();
-  fence.position.set(x, 0, z);
-  const alongX = width > depth;
-  const length = Math.max(width, depth);
-  const posts = Array.from({ length: Math.round(length) + 1 }, (_, i) => i);
-
-  const postMesh = instances(new THREE.BoxGeometry(0.16, FENCE_HEIGHT, 0.16), material, posts, (object, i) => {
-    const offset = (i / (posts.length - 1) - 0.5) * (length - 0.16);
-    object.position.set(alongX ? offset : 0, FENCE_HEIGHT / 2, alongX ? 0 : offset);
+/** Copa con bultos, como un montón de hojas. Nunca sale de la esfera de los choques. */
+function crownGeometry(): THREE.BufferGeometry {
+  const geometry = new THREE.IcosahedronGeometry(1, 4);
+  const random = seededRandom(33);
+  const bumps = Array.from({ length: 26 }, () => {
+    const y = random() * 2 - 1;
+    const angle = random() * Math.PI * 2;
+    const side = Math.sqrt(1 - y * y);
+    return new THREE.Vector3(Math.cos(angle) * side, y, Math.sin(angle) * side);
   });
-  postMesh.castShadow = true;
-  fence.add(postMesh);
-
-  for (const y of [0.45, 0.95]) {
-    const rail = new THREE.Mesh(
-      new THREE.BoxGeometry(alongX ? length : 0.08, 0.14, alongX ? 0.08 : length),
-      material,
-    );
-    rail.position.y = y;
-    rail.castShadow = true;
-    fence.add(rail);
+  const position = geometry.attributes.position!;
+  const point = new THREE.Vector3();
+  for (let i = 0; i < position.count; i++) {
+    point.fromBufferAttribute(position, i).normalize();
+    const nearest = Math.max(...bumps.map((bump) => bump.dot(point)));
+    point.multiplyScalar(0.72 + 0.28 * THREE.MathUtils.smoothstep(nearest, 0.72, 1));
+    position.setXYZ(i, point.x, point.y, point.z);
   }
-  return fence;
+  // Se unen los puntos repetidos para que la luz quede suave.
+  geometry.deleteAttribute('normal');
+  const crown = mergeVertices(geometry);
+  crown.computeVertexNormals();
+  return crown;
+}
+
+/** Todas las cercas en dos pasadas: una para los postes y otra para las tablas. */
+function createFences(): THREE.Group {
+  const edges = [-1, 1].flatMap((side) => {
+    const edge = side * (PARK_LIMIT + 1);
+    const length = PARK_LIMIT * 2 + 2;
+    return [
+      { x: edge, z: 0, width: 0.2, depth: length },
+      { x: 0, z: edge, width: length, depth: 0.2 },
+    ];
+  });
+  const posts: { x: number; z: number }[] = [];
+  const rails: THREE.BufferGeometry[] = [];
+  for (const { x, z, width, depth } of [...FENCES, ...edges]) {
+    const alongX = width > depth;
+    const length = Math.max(width, depth);
+    const last = Math.round(length);
+    for (let i = 0; i <= last; i++) {
+      const offset = (i / last - 0.5) * (length - 0.16);
+      posts.push({ x: x + (alongX ? offset : 0), z: z + (alongX ? 0 : offset) });
+    }
+    for (const y of [0.45, 0.95]) {
+      const size = [alongX ? length : 0.08, 0.14, alongX ? 0.08 : length] as const;
+      rails.push(new THREE.BoxGeometry(...size).translate(x, y, z));
+    }
+  }
+  // Cada malla tiene su propio material: si una instanciada y una normal lo comparten,
+  // Three.js vuelve a preparar el shader varias veces por cuadro.
+  const wood = () => textured('wood', { color: 0xc49a6c });
+  const postMesh = instances(new THREE.BoxGeometry(0.16, FENCE_HEIGHT, 0.16), wood(), posts, (object, post) => {
+    object.position.set(post.x, FENCE_HEIGHT / 2, post.z);
+  });
+  const railMesh = new THREE.Mesh(mergeGeometries(rails), wood());
+  postMesh.castShadow = railMesh.castShadow = true;
+  return new THREE.Group().add(postMesh, railMesh);
 }
 
 function createPad(): THREE.Group {
   const pad = new THREE.Group();
   const disc = (radius: number, color: number, y: number) => {
-    const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 40), lambert(color));
+    const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), plain(color, 0.45));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.y = y;
     mesh.receiveShadow = true;
@@ -185,9 +192,9 @@ function createPad(): THREE.Group {
 /** Aros del circuito. El siguiente brilla y se agranda apenas. */
 export class RingsView {
   readonly group = new THREE.Group();
-  private readonly waiting = new THREE.MeshStandardMaterial({ color: 0x4d8fd1, roughness: 0.5 });
+  private readonly waiting = new THREE.MeshStandardMaterial({ color: 0x4d8fd1, roughness: 0.25 });
   private readonly done = new THREE.MeshStandardMaterial({ color: 0x4caf50, transparent: true, opacity: 0.35 });
-  private readonly next = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0xff9500 });
+  private readonly next = new THREE.MeshStandardMaterial({ color: 0xffc400, emissive: 0xff9500, roughness: 0.25 });
   private meshes: THREE.Mesh[] = [];
 
   show(rings: readonly Ring[]): void {

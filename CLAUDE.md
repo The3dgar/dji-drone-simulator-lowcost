@@ -24,7 +24,7 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 
 - `src/input`: `duml.ts` (protocolo, sin APIs del navegador), `webSerialRc.ts` (conexión) e `inputManager.ts` (elige entre control y teclado).
 - `src/sim`: vuelo, choques y movimiento de los dinosaurios. **No debe importar Three.js ni usar el DOM**, para poder probarlo en Node.
-- `src/world`: gráficos y cámaras. `parkLayout.ts` es la excepción: solo tiene datos y choques, sin Three.js.
+- `src/world`: gráficos y cámaras. `parkLayout.ts` es la excepción: solo tiene datos y choques, sin Three.js. `materials.ts` crea las texturas, `atmosphere.ts` el cielo y la bruma, y `wind.ts` el aire que mueve `grass.ts`, `leaves.ts` y las copas.
 - `src/game`: reglas del juego, circuitos, sonido y guardado.
 - `src/ui`: menú, datos en pantalla y diagnóstico del control.
 
@@ -40,6 +40,9 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - El parque usa una semilla fija. Si cambias aros, casas, cercas o dinosaurios, pueden moverse los árboles.
 - Los caminos rectos de los circuitos deben quedar libres. Las pruebas lo verifican.
 - `SPECIES` (`src/sim/dinosaurs.ts`) define las medidas del cuerpo para los gráficos y los choques. Los detalles, como ojos y garras, están en `src/world/dinosaurs.ts` y pueden necesitar ajustes si cambian esas medidas.
+- `HOUSE_PLANS` (`parkLayout.ts`) define las medidas de cada estilo de casa para los gráficos y los choques. Los detalles están en `houses.ts`. Ninguna casa debe salir de `HOUSE_FOOTPRINT`.
+- Los dinosaurios con el mismo `pack` comparten recorrido y se detienen juntos. Si se detuviera uno solo, los demás lo atravesarían.
+- El pasto, las hojas, los pájaros y el viento son solo visuales: no cambian la física ni los choques.
 - Las cápsulas (`type: 'capsule'`) son solo para dinosaurios, y no se puede aterrizar sobre ellas. Se actualizan en el mismo objeto: no las reemplaces en cada paso.
 - Todo movimiento que cambie los choques depende del reloj del dinosaurio (`clock`), que se detiene cerca del drone. El aleteo y la mandíbula son solo visuales.
 
@@ -60,7 +63,8 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - El juego no hace solicitudes a otros sitios ni envía datos. Los récords y ajustes se guardan en `localStorage`, y debe funcionar aunque el navegador no permita guardar.
 - Peque tiene que ser amable: sin cronómetro ni castigos, y con estrellas al terminar. Los dinosaurios no atacan ni persiguen.
 - Los gráficos y sonidos se generan con código. No agregues logos, modelos ni marcas de DJI.
-- La meta es 60 fps a 1080p en una Intel Iris Xe. Si agregas muchos objetos iguales, usa `InstancedMesh`.
+- La meta es 60 fps a 1080p en una Intel Iris Xe. Si agregas muchos objetos iguales, usa `InstancedMesh`. No compartas un material entre mallas instanciadas y normales: Three.js vuelve a preparar el shader en cada cuadro.
+- El desenfoque trabaja sobre la pantalla ya dibujada. Guardar la escena con su profundidad costaba entre 5 y 7 ms por cuadro en esa GPU.
 - Los textos, comentarios y nombres de pruebas van en español sencillo; los nombres del código, en inglés.
 
 ## Repositorio público

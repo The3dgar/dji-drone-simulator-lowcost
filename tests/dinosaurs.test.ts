@@ -129,6 +129,36 @@ describe('movimiento', () => {
     }
   });
 
+  it('la manada de raptors se detiene junta, sin tocarse, y después sigue', () => {
+    const herd = new DinoHerd();
+    const pack = herd.dinos.filter((dino) => dino.spec.kind === 'raptor');
+    expect(pack).toHaveLength(3);
+    for (const visited of pack) {
+      herd.reset();
+      const { x, y, z } = dinoPose(visited.spec, 2.5);
+      const drone = { x, y: y + 1, z };
+      let gap = Infinity;
+      for (let i = 0; i < 12 / STEP; i++) {
+        herd.step(STEP, drone);
+        if (i % 12) continue;
+        pack.forEach((dino, index) => {
+          for (const { a, b, radius } of dino.colliders) {
+            for (const other of pack.slice(index + 1)) {
+              gap = Math.min(gap, other.distanceTo(a) - radius, other.distanceTo(b) - radius);
+            }
+          }
+        });
+      }
+      expect(gap).toBeGreaterThan(0.5);
+      const stopped = pack[0]!.clock;
+      herd.step(STEP, drone);
+      for (const dino of pack) expect(dino.clock).toBe(stopped);
+
+      for (let i = 0; i < 2 / STEP; i++) herd.step(STEP, FAR);
+      for (const dino of pack) expect(dino.clock).toBeGreaterThan(stopped + 1.5);
+    }
+  });
+
   it('el T-rex ruge una vez por visita', () => {
     const dino = find('trex');
     const near = () => {

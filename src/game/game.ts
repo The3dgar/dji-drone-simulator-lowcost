@@ -268,7 +268,7 @@ export class Game {
   private applySettings(): void {
     saveSettings(this.settings);
     this.audio.setMuted(this.settings.muted);
-    this.scene.setLowQuality(this.settings.lowQuality);
+    this.scene.setQuality(this.settings.lowQuality, this.settings.motionBlur);
     this.scene.showDinos(this.settings.dinos);
     this.showBest();
   }

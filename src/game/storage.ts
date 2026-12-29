@@ -6,6 +6,7 @@ export interface Settings {
   assist: boolean;
   muted: boolean;
   lowQuality: boolean;
+  motionBlur: boolean;
   invertWheel: boolean;
   showFps: boolean;
 }
@@ -16,6 +17,7 @@ const DEFAULTS: Settings = {
   assist: true,
   muted: false,
   lowQuality: false,
+  motionBlur: true,
   invertWheel: false,
   showFps: false,
 };
@@ -40,11 +42,17 @@ function write(key: string, value: string): void {
   }
 }
 
+/** Si el sistema pide menos movimiento, el desenfoque viene apagado. */
+function defaults(): Settings {
+  const calm = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+  return { ...DEFAULTS, motionBlur: !calm };
+}
+
 export function loadSettings(): Settings {
-  const settings = { ...DEFAULTS };
+  const settings = defaults();
   try {
     const saved = JSON.parse(read(SETTINGS_KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>;
-    for (const key of ['dinos', 'assist', 'muted', 'lowQuality', 'invertWheel', 'showFps'] as const) {
+    for (const key of ['dinos', 'assist', 'muted', 'lowQuality', 'motionBlur', 'invertWheel', 'showFps'] as const) {
       const value = saved[key];
       if (typeof value === 'boolean') settings[key] = value;
     }
@@ -52,7 +60,7 @@ export function loadSettings(): Settings {
       settings.mode = saved.mode as ModeId;
     }
   } catch {
-    return { ...DEFAULTS };
+    return defaults();
   }
   return settings;
 }
