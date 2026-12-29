@@ -2,7 +2,7 @@ import { surfaceOf, type Collider, type Vec3 } from './collisions';
 
 /** Movimiento y choques de los dinosaurios. No depende de los gráficos. */
 
-export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor';
+export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor' | 'ornithocheirus';
 export type SectionName = 'body' | 'neck' | 'tail';
 
 /** Punto de la columna: altura, posición (negativa hacia adelante) y grosor. */
@@ -85,6 +85,20 @@ export const SPECIES: Record<DinoKind, Species> = {
       },
     ],
     limbs: [{ from: { x: 0.2, y: 0, z: -0.2 }, to: { x: 2.1, y: 0, z: -0.2 }, radius: 0.2 }],
+  },
+  /** Gigante: 13 m de punta a punta de las alas. */
+  ornithocheirus: {
+    sections: [
+      {
+        name: 'body', sway: 0, swaySpeed: 0,
+        nodes: [[0, 1.5, 0.22], [0, 0.6, 0.55], [0.1, -0.7, 0.62], [0.3, -1.5, 0.4]],
+      },
+      {
+        name: 'neck', sway: 0.12, swaySpeed: 0.6,
+        nodes: [[0.25, -1.3, 0.42], [0.6, -2.1, 0.32], [0.85, -2.8, 0.45], [0.75, -3.7, 0.27], [0.6, -5.2, 0.12]],
+      },
+    ],
+    limbs: [{ from: { x: 0.4, y: 0, z: -0.45 }, to: { x: 5.8, y: 0, z: -0.45 }, radius: 0.35 }],
   },
   raptor: {
     sections: [
@@ -256,8 +270,10 @@ export function travelled({ speed, route }: DinoSpec, clock: number): number {
   return speed * (clock + wave(0.35, 0.31) + wave(0.2, 0.83));
 }
 
+export type Pose = Vec3 & { yaw: number };
+
 /** Posición y giro en un momento dado. Con el mismo reloj, siempre da lo mismo. */
-export function dinoPose(spec: DinoSpec, clock: number): Vec3 & { yaw: number } {
+export function dinoPose(spec: DinoSpec, clock: number): Pose {
   const { x, z, altitude: y, walk, start, route, behind = 0, lane = 0 } = spec;
   if (route) {
     const distance = travelled(spec, clock) - behind;
@@ -311,6 +327,20 @@ export class Dinosaur {
     this.placeColliders();
   }
 
+  /** Posición para dibujar: `alpha` va del paso anterior (0) al actual (1). */
+  pose(alpha = 1): Pose {
+    return dinoPose(this.spec, this.clockAt(alpha));
+  }
+
+  /** Metros recorridos: mueven las patas. */
+  distanceWalked(alpha = 1): number {
+    return travelled(this.spec, this.clockAt(alpha));
+  }
+
+  clockAt(alpha: number): number {
+    return this.previousClock + (this.clock - this.previousClock) * alpha;
+  }
+
   distanceTo(point: Vec3): number {
     return Math.min(...this.colliders.map((collider) => surfaceOf(collider, point).distance));
   }
@@ -337,10 +367,10 @@ export class Dinosaur {
     return true;
   }
 
-  private placeColliders(): void {
+  protected placeColliders(): void {
     const { spec, clock, colliders } = this;
     const { sections, limbs } = SPECIES[spec.kind];
-    const pose = dinoPose(spec, clock);
+    const pose = this.pose();
     const sin = Math.sin(pose.yaw);
     const cos = Math.cos(pose.yaw);
     let next = 0;
@@ -369,33 +399,5 @@ export class Dinosaur {
         place(capsule.b, to.x * side, to.y, to.z);
       }
     }
-  }
-}
-
-export class DinoHerd {
-  readonly dinos = DINOS.map((spec) => new Dinosaur(spec));
-  /** Los objetos son siempre los mismos: en cada paso solo cambia su posición. */
-  readonly colliders: readonly Collider[] = this.dinos.flatMap((dino) => dino.colliders);
-
-  reset(): void {
-    for (const dino of this.dinos) dino.reset();
-  }
-
-  /** Devuelve true si algún T-rex empieza a rugir. */
-  step(dt: number, drone: Vec3): boolean {
-    // Comparten recorrido: si uno se detuviera solo, el de atrás lo atravesaría.
-    const nearest = new Map<string, number>();
-    const distances = this.dinos.map((dino) => {
-      const distance = dino.distanceTo(drone);
-      const { pack } = dino.spec;
-      if (pack) nearest.set(pack, Math.min(distance, nearest.get(pack) ?? Infinity));
-      return distance;
-    });
-    let roar = false;
-    this.dinos.forEach((dino, i) => {
-      const { pack } = dino.spec;
-      if (dino.step(dt, drone, pack ? nearest.get(pack) : distances[i])) roar = true;
-    });
-    return roar;
   }
 }

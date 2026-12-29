@@ -8,6 +8,7 @@ export interface Settings {
   dinos: boolean;
   assist: boolean;
   muted: boolean;
+  voice: boolean;
   lowQuality: boolean;
   motionBlur: boolean;
   invertWheel: boolean;
@@ -20,6 +21,7 @@ const DEFAULTS: Settings = {
   dinos: true,
   assist: true,
   muted: false,
+  voice: true,
   lowQuality: false,
   motionBlur: true,
   invertWheel: false,
@@ -58,7 +60,7 @@ export function loadSettings(): Settings {
   const settings = defaults();
   try {
     const saved = JSON.parse(read(SETTINGS_KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>;
-    for (const key of ['dinos', 'assist', 'muted', 'lowQuality', 'motionBlur', 'invertWheel', 'showFps'] as const) {
+    for (const key of ['dinos', 'assist', 'muted', 'voice', 'lowQuality', 'motionBlur', 'invertWheel', 'showFps'] as const) {
       const value = saved[key];
       if (typeof value === 'boolean') settings[key] = value;
     }

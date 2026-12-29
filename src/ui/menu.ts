@@ -6,10 +6,11 @@ export type MenuAction =
   | 'free' | 'course' | 'fullscreen' | 'connect' | 'diagnostics' | 'settings' | 'back'
   | 'resume' | 'restart' | 'menu' | 'keyboard';
 
-type Toggle = 'dinos' | 'assist' | 'invertWheel' | 'lowQuality' | 'motionBlur' | 'showFps';
+type Toggle = 'dinos' | 'assist' | 'voice' | 'invertWheel' | 'lowQuality' | 'motionBlur' | 'showFps';
 
 const TOGGLES: [key: Toggle, label: string][] = [
   ['assist', 'Ayudas del modo Peque (frenar cerca de las cosas, límite de altura y de zona)'],
+  ['voice', 'Voz que avisa y anima (usa una voz en español instalada en la compu)'],
   ['invertWheel', 'Invertir la rueda de la cámara'],
   ['motionBlur', 'Desenfoque al moverse rápido (con gráficos livianos no se usa)'],
   ['lowQuality', 'Gráficos livianos (si va lento)'],

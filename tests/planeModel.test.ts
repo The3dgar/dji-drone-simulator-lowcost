@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RingRun, courseFor } from '../src/game/ringCourse';
 import type { Collider } from '../src/sim/collisions';
-import { DinoHerd } from '../src/sim/dinosaurs';
+import { DinoHerd } from '../src/sim/herd';
 import { FLIGHT_MODES, type ModeId } from '../src/sim/flightModes';
 import {
   ASSIST_CEILING, ASSIST_LIMIT, DRONE_RADIUS, NEUTRAL, PARK_LIMIT, STEP, type FlightInput,
@@ -79,6 +79,59 @@ describe('avión en el aire', () => {
     expect(events).toEqual(['takeoff', 'landed']);
   });
 
+  it.each(MODES)('%s: subir le quita velocidad y bajar se la devuelve', (id) => {
+    const { plane, fly } = pilot(id);
+    plane.toggleFlight();
+    fly(5);
+    const level = plane.forwardSpeed;
+    fly(0.8, { forward: -0.7 });
+    expect(plane.forwardSpeed).toBeLessThan(level - (id === 'peque' ? 0.2 : 0.7));
+    const slow = plane.forwardSpeed;
+    fly(0.8, { forward: 0.7 });
+    expect(plane.forwardSpeed).toBeGreaterThan(slow);
+  });
+
+  it.each(['c', 'n', 's'] as const)('%s: si sube sin acelerar entra en pérdida, cae y se recupera al soltar', (id) => {
+    const { plane, fly, events } = pilot(id);
+    plane.toggleFlight();
+    fly(2);
+    // Con altura para recuperarse, pero lejos del techo.
+    for (let i = 0; i < 100 && plane.height < 12; i++) fly(0.1, { throttle: 1, forward: -0.5 });
+    expect(plane.height).toBeGreaterThan(11);
+    for (let i = 0; i < 100 && !plane.stalled; i++) fly(0.1, { forward: -1 });
+    expect(plane.stalled).toBe(true);
+    const { height } = plane;
+    fly(1, { throttle: 1 });
+    expect(plane.tilt.pitch).toBeLessThan(-0.2);
+    expect(plane.height).toBeLessThan(height - 0.8);
+    fly(3, { throttle: 1 });
+    expect(plane.stalled).toBe(false);
+    expect(plane.phase).toBe('flying');
+    expect(plane.forwardSpeed).toBeGreaterThan(PLANE_LIMITS[id].lift);
+    expect(events).toEqual(['takeoff', 'stall']);
+  });
+
+  it.each(['c', 'n', 's'] as const)('%s: a fondo puede seguir subiendo, y sin motor planea sin entrar en pérdida', (id) => {
+    const { plane, fly, events } = pilot(id);
+    plane.toggleFlight();
+    fly(2);
+    fly(4, { throttle: 1, forward: -0.6 });
+    const { height } = plane;
+    fly(2, { throttle: 1, forward: -0.6 });
+    expect(plane.height).toBeGreaterThan(height + 1);
+    fly(40, { throttle: -1 });
+    expect(plane.phase).toBe('landed');
+    expect(events).toEqual(['takeoff', 'landed']);
+  });
+
+  it('en Peque no entra en pérdida, aunque frene y suba la nariz', () => {
+    const { plane, fly, events } = pilot('peque');
+    plane.toggleFlight();
+    fly(5);
+    fly(10, { throttle: -1, forward: -1 }, () => expect(plane.stalled).toBe(false));
+    expect(events).not.toContain('stall');
+  });
+
   it('muy lento pierde altura', () => {
     const { plane, fly } = pilot('n');
     fly(3, { throttle: 1, forward: -1 });
@@ -94,6 +147,39 @@ describe('avión en el aire', () => {
     fly(0.8, { right: 1 });
     expect(plane.yaw).toBeLessThan(yaw - 0.4);
     expect(plane.tilt.roll).toBeLessThan(-0.4);
+  });
+
+  it.each(MODES)('%s: al soltar la flecha se nivela y sigue derecho', (id) => {
+    for (const right of [-1, 1]) {
+      const { plane, fly } = pilot(id);
+      plane.toggleFlight();
+      fly(2);
+      fly(0.8, { right });
+      expect(Math.abs(plane.tilt.roll)).toBeGreaterThan(0.6);
+      fly(0.5);
+      expect(Math.abs(plane.tilt.roll)).toBeLessThan(0.1);
+      const { yaw } = plane;
+      fly(0.5);
+      expect(Math.abs(plane.yaw - yaw)).toBeLessThan(0.1);
+    }
+  });
+
+  it.each(MODES)('%s: lejos del borde, el giro automático no le quita el mando', (id) => {
+    const { plane, fly } = pilot(id);
+    plane.toggleFlight();
+    fly(2);
+    let n = 11;
+    const random = () => (n = (n * 16807) % 2147483647) / 2147483647;
+    const room = (id === 'peque' ? ASSIST_LIMIT : PARK_LIMIT) - PLANE_LIMITS[id].cruise * 1.8;
+    let checked = 0;
+    for (let i = 0; i < 100; i++) {
+      fly(0.3 + random() * 1.2, { right: random() < 0.5 ? -1 : 1 });
+      fly(0.5);
+      if (Math.max(Math.abs(plane.position.x), Math.abs(plane.position.z)) > room) continue;
+      checked++;
+      expect(Math.abs(plane.tilt.roll)).toBeLessThan(0.1);
+    }
+    expect(checked).toBeGreaterThan(20);
   });
 
   it.each(MODES)('%s: da la vuelta antes del borde, hacia cualquier lado', (id) => {
@@ -134,6 +220,41 @@ describe('avión en el aire', () => {
     expect(plane.position.z).toBeGreaterThan(-30);
   });
 
+  it('las superficies de control siguen a cada tecla y vuelven al centro', () => {
+    const { plane, fly } = pilot('n');
+    plane.toggleFlight();
+    fly(3);
+    fly(0.25, { forward: -1 });
+    expect(plane.surfaces.elevator).toBeGreaterThan(0.8);
+    fly(0.25, { forward: 1 });
+    expect(plane.surfaces.elevator).toBeLessThan(-0.8);
+    fly(1);
+    fly(0.25, { right: 1 });
+    expect(plane.surfaces.aileron).toBeGreaterThan(0.8);
+    expect(plane.surfaces.rudder).toBeCloseTo(0);
+    fly(1.2);
+    fly(0.25, { yaw: -1 });
+    expect(plane.surfaces.rudder).toBeLessThan(-0.8);
+    fly(1.5);
+    for (const value of Object.values(plane.surfaces)) expect(Math.abs(value)).toBeLessThan(0.1);
+  });
+
+  it('el timón gira casi sin inclinar las alas, y los alerones doblan más', () => {
+    const turned = (input: Partial<FlightInput>) => {
+      const { plane, fly } = pilot('n');
+      plane.toggleFlight();
+      fly(3);
+      const { yaw } = plane;
+      fly(0.8, input);
+      return { turn: yaw - plane.yaw, roll: -plane.tilt.roll };
+    };
+    const rudder = turned({ yaw: 1 });
+    const ailerons = turned({ right: 1 });
+    expect(rudder.turn).toBeGreaterThan(0.3);
+    expect(rudder.roll).toBeLessThan(0.25);
+    expect(ailerons.turn).toBeGreaterThan(rudder.turn);
+  });
+
   it('la pausa no le quita la velocidad', () => {
     const { plane, fly } = pilot('n');
     fly(3, { throttle: 1, forward: -0.5 });
@@ -161,7 +282,8 @@ it.each(['peque', 'c', 'n'] as const)('%s: el avión puede completar el circuito
       yaw: 0,
       right: limit(-error * 2),
       forward: limit(-Math.atan2(center.y - y, Math.max(distance, 2)) / 0.5),
-      throttle: distance < 8 && Math.abs(error) > 0.6 ? -1 : 0,
+      // Para subir hay que acelerar: si no, entra en pérdida.
+      throttle: center.y - y > 0.5 ? 0.8 : distance < 8 && Math.abs(error) > 0.6 ? -0.6 : 0,
     }, context);
     run.advance(plane.previous, plane.position);
   }

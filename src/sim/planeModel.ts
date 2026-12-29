@@ -10,14 +10,18 @@ interface PlaneLimits {
   lift: number;
   cruise: number;
   top: number;
+  /** Cuánto sube o baja la nariz, en radianes. */
+  pitch: number;
+  /** Cuánta velocidad gana al bajar y pierde al subir: 1 sería como en la vida real. */
+  weight: number;
 }
 
 /** Ajustadas a mano: es un avión de juguete, no la copia de uno real. */
 export const PLANE_LIMITS: Record<ModeId, PlaneLimits> = {
-  peque: { lift: 3, cruise: 4, top: 5 },
-  c: { lift: 4, cruise: 6.5, top: 8.5 },
-  n: { lift: 5, cruise: 9, top: 12.5 },
-  s: { lift: 5.5, cruise: 12, top: 17 },
+  peque: { lift: 3, cruise: 4, top: 5, pitch: 0.5, weight: 0.2 },
+  c: { lift: 4, cruise: 6.5, top: 8.5, pitch: 0.5, weight: 0.8 },
+  n: { lift: 5, cruise: 9, top: 12.5, pitch: 0.8, weight: 0.8 },
+  s: { lift: 5.5, cruise: 12, top: 17, pitch: 0.95, weight: 0.85 },
 };
 
 const GRAVITY = 9.81;
@@ -29,9 +33,22 @@ const ROLLING_DRAG = 0.9;
 const GROUND_TURN = 1.7;
 /** Agarre de las ruedas (m/s²): a más velocidad, dobla menos. */
 const GRIP = 6;
-const MAX_PITCH = 0.55;
+/** Lo que tarda el motor en cambiar la velocidad en el aire. */
+const AIR_RESPONSE = 1.2;
+/** Entra en pérdida por debajo de esta parte de `lift`, y sale por encima de la otra. */
+const STALL = 0.8;
+const RECOVERY = 1.15;
+/** Lo mínimo que dura la caída, en segundos. */
+const STALL_TIME = 0.9;
+const STALL_PITCH = -0.75;
+const STALL_SINK = 5;
 const MAX_BANK = 0.95;
 const MAX_TURN = 1.5;
+/** El timón gira la nariz casi sin inclinar las alas (rad/s y rad). Dobla menos que los alerones. */
+const RUDDER_TURN = 0.55;
+const RUDDER_BANK = 0.2;
+/** Metros que deja libres el giro automático del borde. */
+const EDGE_MARGIN = 1;
 const MAX_DEFLECTION = 0.25;
 /** Un golpe contra algo, o una caída, más fuerte que esto lo rompe. */
 const PLANE_CRASH_SPEED = CRASH_SPEED * 1.5;
@@ -43,7 +60,7 @@ const clamp = (value: number, min: number, max: number) => Math.max(min, Math.mi
 
 /**
  * Avión de ala fija con ruedas. Sin velocidad no hay sustentación: en el suelo anda como un carrito
- * y, si en el aire va muy lento, baja planeando.
+ * y, si en el aire va muy lento, entra en pérdida y cae hasta recuperar velocidad.
  * En fase `landed` está sobre las ruedas, quieto o andando.
  */
 export class PlaneModel extends FlightModel {
@@ -51,17 +68,43 @@ export class PlaneModel extends FlightModel {
   forwardSpeed = 0;
   /** Giro de la rueda de adelante, de -1 (derecha) a 1 (izquierda). */
   steering = 0;
+  /**
+   * Superficies de control, de -1 a 1. Positivo: el elevador sube la nariz, los alerones inclinan
+   * a la derecha y el timón gira a la derecha. También se mueven en las maniobras automáticas.
+   */
+  readonly surfaces = { elevator: 0, aileron: 0, rudder: 0 };
   private pitch = 0;
   private bank = 0;
   private engine = 0;
   private onWheels = true;
+  /** Al entrar en pérdida cae un ala: -1 la izquierda, 1 la derecha y 0 si vuela bien. */
+  private dropping = 0;
+  private dropTime = 0;
+  private slow = false;
   /** Da la vuelta por el borde: -1 a la izquierda, 1 a la derecha y 0 si no hace falta. */
   private returning = 0;
   /** Velocidad con la que reaparece en el aire. */
   private safeSpeed = 4;
 
   override get tilt(): { pitch: number; roll: number } {
-    return { pitch: this.pitch, roll: -this.bank };
+    // Tiembla un poco para avisar que le falta velocidad.
+    const shake = this.slow ? Math.sin(this.phaseTime * 55) * 0.025 : 0;
+    return { pitch: this.pitch, roll: -this.bank + shake };
+  }
+
+  /** Las alas dejaron de sostenerlo: cae hasta recuperar velocidad. */
+  get stalled(): boolean {
+    return this.dropping !== 0;
+  }
+
+  /** El giro automático del borde tiene el mando. */
+  get turningBack(): boolean {
+    return this.returning !== 0;
+  }
+
+  /** Está por entrar en pérdida, o ya entró. En Peque no pasa nunca. */
+  get tooSlow(): boolean {
+    return this.slow;
   }
 
   override get spinning(): boolean {
@@ -102,8 +145,10 @@ export class PlaneModel extends FlightModel {
   private settle(speed: number): void {
     this.forwardSpeed = speed;
     this.pitch = this.bank = this.engine = this.steering = 0;
+    Object.assign(this.surfaces, { elevator: 0, aileron: 0, rudder: 0 });
     this.onWheels = speed === 0;
-    this.returning = 0;
+    this.returning = this.dropping = 0;
+    this.slow = false;
   }
 
   override step(dt: number, input: FlightInput, context: FlightContext): void {
@@ -112,6 +157,7 @@ export class PlaneModel extends FlightModel {
     this.phaseTime += dt;
     this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
     if (this.phase === 'crashed') {
+      this.slow = false;
       this.fall(dt, context);
       if (this.phaseTime >= 2) this.respawn();
       return;
@@ -147,6 +193,7 @@ export class PlaneModel extends FlightModel {
     const grip = Math.min(GROUND_TURN, GRIP / Math.max(1, Math.abs(this.forwardSpeed)));
     this.yaw += this.steering * grip * clamp(this.forwardSpeed / 1.5, -1, 1) * dt;
     this.bank += (0 - this.bank) * blend(dt, 0.12);
+    this.moveSurfaces(dt, this.phase === 'takeoff' ? 0.6 : -input.forward, input.right, input.yaw);
 
     const pull = Math.max(0, -input.forward);
     const enough = this.forwardSpeed >= lift;
@@ -163,64 +210,119 @@ export class PlaneModel extends FlightModel {
     }
   }
 
-  private glide(dt: number, input: FlightInput, context: FlightContext, { lift, cruise, top }: PlaneLimits): void {
+  private glide(dt: number, input: FlightInput, context: FlightContext, limits: PlaneLimits): void {
+    const { lift, cruise, top, pitch: maxPitch, weight } = limits;
     const { assist } = context;
     const landing = this.phase === 'landing';
     const takeoff = this.phase === 'takeoff';
     if (takeoff && this.height > EASY_HEIGHT) this.setPhase('flying');
 
     const throttle = takeoff ? 1 : landing ? -1 : input.throttle;
-    const target = throttle >= 0 ? cruise + (top - cruise) * throttle : cruise + (cruise - lift * 0.8) * throttle;
+    const target = throttle >= 0 ? cruise + (top - cruise) * throttle : cruise + (cruise - lift * (assist || landing ? 0.8 : 0.6)) * throttle;
     this.engine += ((throttle >= 0 ? 0.6 + 0.4 * throttle : 0.6 * (1 + throttle)) - this.engine) * blend(dt, 0.3);
-    this.forwardSpeed += (target - this.forwardSpeed) * blend(dt, 0.9);
-    this.forwardSpeed -= GRAVITY * 0.2 * Math.sin(this.pitch) * dt;
+    this.forwardSpeed += (target - this.forwardSpeed) * blend(dt, this.stalled ? AIR_RESPONSE * 2 : AIR_RESPONSE);
+    // Subir cuesta velocidad y bajar la devuelve. En picada, el aire frena cada vez más.
+    this.forwardSpeed -= GRAVITY * weight * Math.sin(this.pitch) * dt;
+    this.forwardSpeed -= Math.max(0, this.forwardSpeed - top) * 1.5 * dt;
+    this.forwardSpeed = Math.max(0.5, this.forwardSpeed);
+    this.checkStall(dt, lift, assist || takeoff || landing, input);
 
     // Como en un avión real: el stick hacia atrás sube la nariz.
-    let pitch = -input.forward * MAX_PITCH;
+    let pitch = -input.forward * maxPitch;
     if (takeoff) pitch = 0.35;
     else if (landing) pitch = this.height > 1 ? -0.16 : 0.04;
     else if (assist && input.forward === 0 && input.throttle >= 0 && this.height < EASY_HEIGHT) {
       pitch = Math.min(0.35, (EASY_HEIGHT - this.height) * 0.5);
     }
+    // Sin tocar el stick, un avión lento baja la nariz solo para no quedarse sin velocidad.
+    if (!assist && !takeoff && !landing) {
+      const missing = clamp(1.25 - this.forwardSpeed / lift, 0, 0.4);
+      pitch -= missing * 0.9 * (1 - Math.abs(input.forward));
+    }
     const room = (assist ? ASSIST_CEILING : CEILING) - this.position.y;
-    pitch = Math.min(pitch, clamp(room * 0.25, -0.25, MAX_PITCH));
+    pitch = Math.min(pitch, clamp(room * 0.25, -0.25, maxPitch));
     // Peque no se clava contra el suelo.
     if (assist && !landing) pitch = Math.max(pitch, -Math.max(0, this.height - 0.6) * 0.3);
 
-    let bank = clamp(input.right * MAX_BANK + input.yaw * 0.6, -MAX_BANK, MAX_BANK);
+    let bank = clamp(input.right * MAX_BANK + input.yaw * RUDDER_BANK, -MAX_BANK, MAX_BANK);
     if (assist) {
       const away = this.avoid(context.colliders);
       bank = clamp(bank + away.bank, -MAX_BANK, MAX_BANK);
-      pitch = clamp(pitch + away.pitch, -MAX_PITCH, MAX_PITCH);
+      pitch = clamp(pitch + away.pitch, -maxPitch, maxPitch);
     }
-    bank = this.turnBack(assist ? ASSIST_LIMIT : PARK_LIMIT) ?? bank;
+    bank = this.turnBack(assist ? ASSIST_LIMIT : PARK_LIMIT, bank);
+    if (this.stalled) {
+      // Los mandos casi no responden: cae la nariz y también un ala.
+      pitch = STALL_PITCH;
+      bank = this.dropping * 0.6 + bank * 0.25;
+    }
 
-    this.pitch += (pitch - this.pitch) * blend(dt, 0.28);
-    this.bank += (bank - this.bank) * blend(dt, 0.22);
+    // Con las flechas se ve lo que se pide. Si no, lo que hace falta para llegar a la inclinación buscada.
+    const automatic = takeoff || landing || this.returning !== 0;
+    this.moveSurfaces(
+      dt,
+      automatic || input.forward === 0 ? (pitch - this.pitch) * 3 : -input.forward,
+      automatic || input.right === 0 ? (bank - this.bank) * 1.5 : input.right,
+      input.yaw,
+    );
+
+    this.pitch += (pitch - this.pitch) * blend(dt, this.stalled ? 0.4 : 0.28);
+    // Al soltar, las alas se nivelan más rápido de lo que se inclinan.
+    this.bank += (bank - this.bank) * blend(dt, Math.abs(bank) < Math.abs(this.bank) ? 0.15 : 0.22);
     this.steering = -clamp(input.yaw + input.right, -1, 1);
     const turn = (GRAVITY * Math.tan(this.bank)) / Math.max(2, this.forwardSpeed);
-    this.yaw -= clamp(turn, -MAX_TURN, MAX_TURN) * dt;
+    const rudder = this.stalled || this.returning !== 0 ? 0 : input.yaw * RUDDER_TURN;
+    this.yaw -= clamp(turn + rudder, -MAX_TURN, MAX_TURN) * dt;
   }
 
-  /** Cerca del borde da la vuelta solo: un avión no puede frenar y quedarse quieto. */
-  private turnBack(limit: number): number | null {
-    const { x, z } = this.position;
-    // Lo que ocupa la curva, más lo que avanza mientras se inclina. En diagonal hay que girar más.
-    const diagonal = Math.abs(Math.sin(2 * this.yaw));
-    const curve = this.forwardSpeed ** 2 / (GRAVITY * Math.tan(MAX_BANK));
-    const radius = curve * (1.1 + 0.7 * diagonal) + this.forwardSpeed * 0.45 + 1;
-    const outward = (place: number, direction: number) =>
-      limit - Math.abs(place) < radius && place * direction > 0 && Math.abs(direction) > 0.05;
-    if (this.returning === 0) {
-      if (!outward(x, -Math.sin(this.yaw)) && !outward(z, -Math.cos(this.yaw))) return null;
-      // Positivo si el centro del parque queda a la izquierda.
-      const left = x * Math.cos(this.yaw) - z * Math.sin(this.yaw);
-      this.returning = left > 0 ? -1 : 1;
+  private moveSurfaces(dt: number, elevator: number, aileron: number, rudder: number): void {
+    const { surfaces } = this;
+    const amount = blend(dt, 0.06);
+    surfaces.elevator += (clamp(elevator, -1, 1) - surfaces.elevator) * amount;
+    surfaces.aileron += (clamp(aileron, -1, 1) - surfaces.aileron) * amount;
+    surfaces.rudder += (clamp(rudder, -1, 1) - surfaces.rudder) * amount;
+  }
+
+  /** Sin velocidad, las alas dejan de sostenerlo. Peque y las maniobras automáticas no entran en pérdida. */
+  private checkStall(dt: number, lift: number, safe: boolean, input: FlightInput): void {
+    this.dropTime += dt;
+    this.slow = !safe && (this.stalled || this.forwardSpeed < lift * 0.95);
+    if (safe || (this.stalled && this.dropTime > STALL_TIME && this.forwardSpeed > lift * RECOVERY)) this.dropping = 0;
+    else if (!this.stalled && this.forwardSpeed < lift * STALL) {
+      // Cae el ala del lado hacia el que venía doblando.
+      this.dropping = this.bank + input.right * 0.1 + input.yaw * 0.1 < 0 ? -1 : 1;
+      this.dropTime = 0;
+      this.events.push('stall');
     }
-    // Sigue girando para el mismo lado hasta mirar hacia adentro: así no se mete en la otra esquina.
-    const inward = (x * Math.sin(this.yaw) + z * Math.cos(this.yaw)) / Math.max(1, Math.hypot(x, z));
-    if (inward > 0.5) this.returning = 0;
-    return this.returning === 0 ? null : this.returning * MAX_BANK;
+  }
+
+  /**
+   * Cerca del borde da la vuelta solo: un avión no puede frenar y quedarse quieto.
+   * Interviene solo si ya casi no entra un círculo completo hacia ningún lado, y suelta el mando
+   * apenas apunta un poco hacia adentro.
+   */
+  private turnBack(limit: number, bank: number): number {
+    const speed = this.forwardSpeed;
+    const radius = 1.1 * Math.max(speed / MAX_TURN, speed ** 2 / (GRAVITY * Math.tan(MAX_BANK)));
+    // Lo que avanza mientras se inclina.
+    const ahead = speed * 0.45;
+    const x = this.position.x - Math.sin(this.yaw) * ahead;
+    const z = this.position.z - Math.cos(this.yaw) * ahead;
+    const room = (side: number) => limit - radius - Math.max(
+      Math.abs(x + Math.cos(this.yaw) * radius * side),
+      Math.abs(z - Math.sin(this.yaw) * radius * side),
+    );
+    const [left, right] = [room(-1), room(1)];
+    if (this.returning === 0) {
+      if (Math.max(left, right) > EDGE_MARGIN) return bank;
+      this.returning = right > left ? 1 : -1;
+    }
+    // Sigue por el mismo lado, para no dudar en las esquinas.
+    const near = Math.abs(this.position.x) > Math.abs(this.position.z)
+      ? -Math.sin(this.yaw) * Math.sign(this.position.x)
+      : -Math.cos(this.yaw) * Math.sign(this.position.z);
+    if (near < -0.15 && Math.max(left, right) > EDGE_MARGIN) this.returning = 0;
+    return this.returning === 0 ? bank : this.returning * MAX_BANK;
   }
 
   /** Ayuda de Peque: se aparta de lo que tiene adelante. */
@@ -254,8 +356,8 @@ export class PlaneModel extends FlightModel {
     } else {
       // Cuando le falta velocidad, le falta sustentación y se hunde.
       const lack = clamp(1 - this.forwardSpeed / lift, 0, 1);
-      const climb = Math.sin(this.pitch) * this.forwardSpeed - lack * 9;
-      velocity.y += (climb - velocity.y) * blend(dt, 0.15);
+      const climb = Math.sin(this.pitch) * this.forwardSpeed - (this.stalled ? STALL_SINK : lack * 9);
+      velocity.y += (climb - velocity.y) * blend(dt, this.stalled ? 0.35 : 0.15);
     }
 
     addScaled(position, velocity, dt);
@@ -320,7 +422,8 @@ export class PlaneModel extends FlightModel {
 
   private touchDown(): void {
     this.onWheels = true;
-    this.returning = 0;
+    this.slow = false;
+    this.returning = this.dropping = 0;
     this.velocity.y = 0;
     this.setPhase('landed');
     this.events.push('landed');
@@ -330,7 +433,7 @@ export class PlaneModel extends FlightModel {
   private rememberSafePoint(dt: number, colliders: readonly Collider[], cruise: number): void {
     this.safeSpeed = cruise;
     this.safeTime += dt;
-    if (this.phase !== 'flying' || this.safeTime < 0.5 || this.height < 1.2) return;
+    if (this.phase !== 'flying' || this.slow || this.safeTime < 0.5 || this.height < 1.2) return;
     this.safeTime = 0;
     const { x, y, z } = this.position;
     for (let ahead = 0; ahead <= cruise * 2.5; ahead += 1.5) {

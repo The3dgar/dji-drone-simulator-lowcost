@@ -42,7 +42,7 @@ export interface FlightContext {
 }
 
 export type FlightPhase = 'landed' | 'takeoff' | 'flying' | 'landing' | 'crashed';
-export type FlightEvent = 'takeoff' | 'landed' | 'bump' | 'crash' | 'respawn';
+export type FlightEvent = 'takeoff' | 'landed' | 'bump' | 'crash' | 'respawn' | 'stall';
 
 const blend = (dt: number, time: number) => 1 - Math.exp(-dt / time);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));

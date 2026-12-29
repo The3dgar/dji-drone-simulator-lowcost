@@ -81,7 +81,7 @@ const THICKNESS = 0.14;
 
 /** Techo a dos aguas: dos planchas inclinadas, y los triángulos de los costados. */
 function addGable(b: Builder, plan: HousePlan, roof: THREE.Material, wall: THREE.Material, edge: THREE.Material): void {
-  const { gable, walls } = plan;
+  const { gable } = plan;
   if (!gable) return;
   const half = gable.depth / 2;
   const slope = Math.atan2(gable.height, half);
@@ -99,7 +99,7 @@ function addGable(b: Builder, plan: HousePlan, roof: THREE.Material, wall: THREE
   }
   b.box(roof, 0, gable.bottom + gable.height - 0.12, gable.z, gable.width, 0.16, 0.26);
 
-  const { width } = walls[0]!;
+  const width = gable.width - 0.6;
   const triangle = new THREE.Shape([
     new THREE.Vector2(-half + 0.12, 0),
     new THREE.Vector2(half - 0.12, 0),
@@ -149,19 +149,23 @@ function addDoor(
 
 /** Casita de ladrillo: techo empinado, chimenea alta y ventanas con dintel. */
 function buildBrick(b: Builder, plan: HousePlan): void {
-  const body = plan.walls[0]!;
-  b.block(brick, body);
-  b.box(stone, 0, 0, 0, body.width + 0.12, 0.3, body.depth + 0.12);
+  const [left, right, bridge] = plan.walls as [Block, Block, Block];
+  for (const body of plan.walls) b.block(brick, body);
+  for (const body of [left, right]) b.box(stone, body.x, 0, 0, body.width + 0.06, 0.3, body.depth + 0.12);
   addGable(b, plan, shingles, brick, trim);
-  for (const side of [-1, 1]) {
-    const wall = side * (body.depth / 2);
-    for (const x of side > 0 ? [-1.9, 1.9] : [-1.9, 0, 1.9]) {
-      addWindow(b, x, 0.95, wall, side, 1.15, 1.2, { columns: 3 });
-      b.box(stone, x, 2.25, wall, 1.45, 0.2, 0.1);
-    }
+  const front = left.depth / 2;
+  for (const [x, side] of [[left.x, 1], [left.x, -1], [right.x, -1]] as const) {
+    addWindow(b, x, 0.95, side * front, side, 1.3, 1.2, { columns: 3 });
+    b.box(stone, x, 2.25, side * front, 1.6, 0.2, 0.1);
   }
-  addDoor(b, 0, 0.2, body.depth / 2, 1, 1, 2.05, doorGreen);
-  b.box(stone, 0, 0, body.depth / 2 + 0.35, 1.5, 0.18, 0.7);
+  addDoor(b, right.x, 0.2, front, 1, 1, 2.05, doorGreen);
+  b.box(stone, right.x, 0, front + 0.35, 1.5, 0.18, 0.7);
+  // El túnel: piso de piedra y un marco en cada boca.
+  b.box(stone, 0, 0, 0, bridge.width, 0.04, left.depth + 0.6);
+  for (const side of [-1, 1]) {
+    b.box(stone, 0, bridge.bottom, side * front, bridge.width + 0.3, 0.2, 0.12);
+    for (const x of [-1, 1]) b.box(stone, x * (bridge.width / 2 + 0.08), 0.3, side * front, 0.16, 2.2, 0.12);
+  }
 
   const chimney = plan.chimney!;
   b.block(brick, chimney);
@@ -172,7 +176,7 @@ function buildBrick(b: Builder, plan: HousePlan): void {
   }
 }
 
-/** Casa de tablas: techo bajo y porche ancho, con columnas sobre bases de piedra. */
+/** Casa de tablas: techo bajo y porche muy ancho, con columnas sobre bases de piedra. */
 function buildWood(b: Builder, plan: HousePlan): void {
   const body = plan.walls[0]!;
   const front = body.z + body.depth / 2;
@@ -200,15 +204,10 @@ function buildWood(b: Builder, plan: HousePlan): void {
       .translate(post.x, post.bottom + 0.83 + (post.height - 0.83) / 2, post.z);
     b.add(trim, column);
   }
-  b.box(trim, 0, 2.78, 2.55, body.width, 0.2, 0.2);
-  for (const [from, to] of [[-2.8, -1], [1, 2.8]] as const) {
-    const center = (from + to) / 2;
-    b.box(trim, center, 0.95, 2.6, to - from, 0.07, 0.09);
-    for (let x = from + 0.3; x < to - 0.2; x += 0.18) b.box(trim, x, 0.3, 2.6, 0.04, 0.68, 0.04);
-  }
+  b.box(trim, 0, 2.78, plan.posts![0]!.z, body.width, 0.2, 0.2);
 }
 
-/** Casa colonial de dos pisos: tejas, zócalo y carpintería de color, rejas de madera y balcón. */
+/** Casa colonial de dos pisos: tejas, zócalo y carpintería de color, rejas de madera, y balcón sobre una galería. */
 function buildColonial(b: Builder, plan: HousePlan): void {
   const body = plan.walls[0]!;
   const front = body.z + body.depth / 2;
@@ -244,12 +243,17 @@ function buildColonial(b: Builder, plan: HousePlan): void {
   }
   for (const x of [-1, 1]) {
     b.box(darkWood, x * (balcony.width / 2 - 0.05), rail - 0.08, balcony.z, 0.1, 0.08, balcony.depth);
-    b.box(darkWood, x * 1.4, balcony.bottom - 0.3, front + 0.25, 0.12, 0.3, 0.5);
   }
-  for (const x of [-0.95, 0.95]) addDoor(b, x, 2.55, front, 1, 0.9, 1.75, greenWood, darkWood);
+  for (const post of plan.posts!) {
+    b.box(base, post.x, 0, post.z, 0.4, 0.45, 0.4);
+    b.block(darkWood, post);
+    b.box(darkWood, post.x, balcony.bottom - 0.16, post.z, 0.7, 0.16, 0.3);
+  }
+  b.box(stone, 0, 0, balcony.z, balcony.width, 0.04, balcony.depth);
+  for (const x of [-0.95, 0.95]) addDoor(b, x, 2.74, front, 1, 0.9, 1.75, greenWood, darkWood);
 }
 
-/** Casa moderna: dos volúmenes rectos, techos planos y ventanas grandes. */
+/** Casa moderna: un paso techado entre dos volúmenes rectos, techos planos y ventanas grandes. */
 function buildModern(b: Builder, plan: HousePlan): void {
   const [main, wing] = plan.walls as [Block, Block];
   b.block(plaster, main);
@@ -259,12 +263,13 @@ function buildModern(b: Builder, plan: HousePlan): void {
     b.box(trim, slab.x, slab.bottom - 0.05, slab.z, slab.width - 0.2, 0.06, slab.depth - 0.2);
   }
   const front = main.depth / 2;
-  addWindow(b, -1.3, 0.25, front, 1, 3, 2.35, { columns: 3, rows: 1, frame: graphite });
-  addDoor(b, 0.95, 0, front, 1, 0.95, 2.3, doorRed, graphite);
-  addWindow(b, 2.25, 0.9, wing.z + wing.depth / 2, 1, 1.2, 0.9, { rows: 1, frame: graphite });
-  addWindow(b, -0.8, 1.2, -front, -1, 3.4, 1, { columns: 4, rows: 1, frame: graphite });
-  b.box(planks, -3.12, 0, front - 0.8, 0.06, 3, 1.4);
-  b.box(stone, -0.5, 0, front + 0.3, 4, 0.1, 0.55);
+  addWindow(b, -2.6, 0.25, front, 1, 3, 2.35, { columns: 3, rows: 1, frame: graphite });
+  addDoor(b, -0.45, 0, front, 1, 0.95, 2.3, doorRed, graphite);
+  addWindow(b, 3.55, 0.9, wing.z + wing.depth / 2, 1, 1.2, 0.9, { rows: 1, frame: graphite });
+  addWindow(b, -2.1, 1.2, -front, -1, 3.4, 1, { columns: 4, rows: 1, frame: graphite });
+  b.box(planks, -4.42, 0, front - 0.8, 0.06, 3, 1.4);
+  b.box(stone, 1.35, 0, -0.5, 2.3, 0.04, 4.4);
+  b.box(stone, -1.8, 0, front + 0.3, 4, 0.1, 0.55);
 }
 
 const BUILDERS = { brick: buildBrick, wood: buildWood, colonial: buildColonial, modern: buildModern };

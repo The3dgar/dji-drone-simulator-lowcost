@@ -69,6 +69,17 @@ export class GameAudio {
     this.tone(220, 0, 0.5, 'triangle', 0.35, 50);
   }
 
+  /** Aviso de pérdida: tres pitidos cortos. */
+  stall(): void {
+    for (const delay of [0, 0.16, 0.32]) this.tone(620, delay, 0.12, 'triangle', 0.16);
+  }
+
+  /** Chillido corto del raptor negro. */
+  spotted(): void {
+    this.tone(520, 0, 0.18, 'triangle', 0.2, 900);
+    this.tone(900, 0.18, 0.35, 'triangle', 0.2, 420);
+  }
+
   /** Rugido grave y suave, para no asustar. */
   roar(): void {
     this.tone(95, 0, 1.2, 'sawtooth', 0.1, 48);

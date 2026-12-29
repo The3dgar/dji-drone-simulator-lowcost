@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { surfaceHeight, type Collider } from '../sim/collisions';
-import type { DinoHerd } from '../sim/dinosaurs';
+import type { DinoHerd } from '../sim/herd';
 import { DRONE_RADIUS, type FlightModel } from '../sim/flightModel';
 import { PlaneModel } from '../sim/planeModel';
 import { SUN_DIRECTION, createAtmosphere } from './atmosphere';

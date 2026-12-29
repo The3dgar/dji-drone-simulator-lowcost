@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import {
-  ROAR_SECONDS, SPECIES, dinoPose, swayAngle, travelled,
-  type DinoHerd, type DinoKind, type Dinosaur, type Section, type SectionName, type SpineNode,
+  ROAR_SECONDS, SPECIES, swayAngle,
+  type DinoKind, type Dinosaur, type Section, type SectionName, type SpineNode,
 } from '../sim/dinosaurs';
+import type { DinoHerd } from '../sim/herd';
 import { plain, textured } from './materials';
 import { mergeParts } from './merge';
 
@@ -28,12 +29,17 @@ const PALETTES: Record<DinoKind, Palette[]> = {
     { skin: 0xf2a93b, stripe: 0x3d8fb5, belly: 0xfff1cf },
     { skin: 0x6aa5e8, stripe: 0xffd257, belly: 0xe8f4ff },
   ],
+  // Negro y rojo, como el raptor que persigue.
+  ornithocheirus: [{ skin: 0x23262e, stripe: 0xd8323c, belly: 0x4a4f5c }],
   pterosaur: [
     { skin: 0xe8574f, stripe: 0xffc94d, belly: 0xffe3c2 },
     { skin: 0x3f7fc9, stripe: 0xffa23f, belly: 0xdceeff },
     { skin: 0x8a5cc4, stripe: 0x7fe0c3, belly: 0xefe2ff },
   ],
 };
+
+/** El raptor negro, que persigue. */
+const HUNTER_PALETTE: Palette = { skin: 0x23262e, stripe: 0xd8323c, belly: 0x4a4f5c };
 
 const SIDES = 14;
 const RINGS_PER_NODE = 5;
@@ -157,6 +163,8 @@ class DinoView {
   /** Apertura del paso en radianes y avance de las patas en radianes por metro. */
   private stride = 0.3;
   private pace = 2.1;
+  private flap = 0.28;
+  private flapSpeed = 4;
 
   constructor(private readonly dino: Dinosaur, private readonly palette: Palette) {
     const { kind, scale } = dino.spec;
@@ -179,6 +187,7 @@ class DinoView {
     if (kind === 'trex') this.buildTrex();
     else if (kind === 'longneck') this.buildLongneck();
     else if (kind === 'raptor') this.buildRaptor();
+    else if (kind === 'ornithocheirus') this.buildOrnithocheirus();
     else this.buildPterosaur();
     this.paintParts();
     mergeParts(this.group);
@@ -190,19 +199,19 @@ class DinoView {
 
   update(alpha: number, time: number): void {
     const { dino } = this;
-    const clock = THREE.MathUtils.lerp(dino.previousClock, dino.clock, alpha);
-    const pose = dinoPose(dino.spec, clock);
+    const clock = dino.clockAt(alpha);
+    const pose = dino.pose(alpha);
     this.group.position.set(pose.x, pose.y, pose.z);
     this.group.rotation.y = pose.yaw;
     for (const { section, pivot } of this.sections) {
       pivot.rotation.y = swayAngle(section, dino.spec, clock);
     }
     this.legs.forEach((leg, i) => {
-      leg.rotation.x = (i % 2 ? 1 : -1) * this.stride * Math.sin(travelled(dino.spec, clock) * this.pace);
+      leg.rotation.x = (i % 2 ? 1 : -1) * this.stride * Math.sin(dino.distanceWalked(alpha) * this.pace);
     });
     // Las alas usan el tiempo del juego: siguen aleteando aunque el pterosaurio se detenga.
     this.wings.forEach((wing, i) => {
-      wing.rotation.z = (i % 2 ? 1 : -1) * 0.28 * Math.sin(time * 4 + dino.spec.start);
+      wing.rotation.z = (i % 2 ? 1 : -1) * this.flap * Math.sin(time * this.flapSpeed + dino.spec.start);
     });
     if (this.jaw) {
       const open = Math.sin((dino.roarTime / ROAR_SECONDS) * Math.PI);
@@ -354,32 +363,66 @@ class DinoView {
     crest.scale.x = 0.5;
     crest.rotation.x = 1.05;
 
-    // Ala plana: x va hacia la punta y z hacia atrás.
-    const outline = [[0, -0.5], [1.1, -0.65], [2.4, -0.1], [2.2, 0.15], [1.4, 0.25], [0.6, 0.5], [0, 0.6]];
+    this.buildWings(
+      [[0, -0.5], [1.1, -0.65], [2.4, -0.1], [2.2, 0.15], [1.4, 0.25], [0.6, 0.5], [0, 0.6]],
+      [[0, -0.5], [1.1, -0.65], [2.4, -0.1]], [0.09, 0.06, 0.03], 0.15,
+    );
+    for (const side of [1, -1]) {
+      addTube(
+        this.group, this.skin,
+        new THREE.Vector3(side * 0.12, -0.05, 0.5), new THREE.Vector3(side * 0.2, -0.12, 1.2), 0.07, 0.04,
+      );
+    }
+  }
+
+  /** Gigante de alas largas, con una cresta redonda arriba y otra abajo en la punta del pico. */
+  private buildOrnithocheirus(): void {
+    const { neck } = this.parts;
+    this.flap = 0.2;
+    this.flapSpeed = 2.3;
+    addEyes(neck, 0.32, 1.06, -3, 0.13);
+    const accent = plain(this.palette.stripe, 0.4);
+    for (const side of [-1, 1]) {
+      const crest = addMesh(neck, new THREE.SphereGeometry(1, 18, 12), accent, 0, 0.64 + side * 0.2, -4.65);
+      crest.scale.set(0.07, 0.34, 0.5);
+    }
+    this.buildWings(
+      [[0, -0.8], [2.2, -1.15], [3.2, -0.95], [6.5, 0.1], [5.2, 0.15], [3.4, 0.45], [1.6, 1.1], [0, 1.35]],
+      [[0, -0.75], [2.2, -1.1], [3.2, -0.9], [6.4, 0.05]], [0.24, 0.17, 0.12, 0.04], 0.3, 0x343842,
+    );
+    for (const side of [1, -1]) {
+      addTube(
+        this.group, this.skin,
+        new THREE.Vector3(side * 0.28, -0.12, 1.1), new THREE.Vector3(side * 0.45, -0.25, 2.6), 0.15, 0.08,
+      );
+    }
+  }
+
+  /** Alas planas: x va hacia la punta y z hacia atrás. `bones` son las articulaciones del brazo. */
+  private buildWings(outline: number[][], bones: number[][], thickness: number[], root: number, color = this.palette.stripe): void {
     const wingShape = new THREE.Shape(outline.map(([x, z]) => new THREE.Vector2(x!, z!)));
     const wingGeometry = new THREE.ShapeGeometry(wingShape).rotateX(Math.PI / 2);
     // Con un poco de luz propia, las alas no se ven oscuras desde abajo.
     const membrane = this.membrane = new THREE.MeshStandardMaterial({
-      color: this.palette.stripe,
-      emissive: this.palette.stripe,
+      color,
+      emissive: color,
       emissiveIntensity: 0.45,
       side: THREE.DoubleSide,
     });
 
     for (const side of [1, -1]) {
       const wing = new THREE.Group();
-      wing.position.x = side * 0.15;
+      wing.position.x = side * root;
       this.group.add(wing);
       addMesh(wing, wingGeometry, membrane).scale.x = side;
-      const elbow = new THREE.Vector3(side * 1.1, 0.02, -0.65);
-      addTube(wing, this.skin, new THREE.Vector3(0, 0.02, -0.5), elbow, 0.09, 0.06);
-      addTube(wing, this.skin, elbow, new THREE.Vector3(side * 2.4, 0.02, -0.1), 0.06, 0.03);
+      bones.slice(1).forEach(([x, z], i) => {
+        const [fromX, fromZ] = bones[i]!;
+        addTube(
+          wing, this.skin, new THREE.Vector3(side * fromX!, 0.02, fromZ), new THREE.Vector3(side * x!, 0.02, z),
+          thickness[i]!, thickness[i + 1]!,
+        );
+      });
       this.wings.push(wing);
-
-      addTube(
-        this.group, this.skin,
-        new THREE.Vector3(side * 0.12, -0.05, 0.5), new THREE.Vector3(side * 0.2, -0.12, 1.2), 0.07, 0.04,
-      );
     }
   }
 }
@@ -390,8 +433,9 @@ export class HerdView {
   private readonly views: DinoView[];
 
   constructor(herd: DinoHerd) {
-    const used: Record<DinoKind, number> = { trex: 0, longneck: 0, pterosaur: 0, raptor: 0 };
+    const used: Record<DinoKind, number> = { trex: 0, longneck: 0, pterosaur: 0, raptor: 0, ornithocheirus: 0 };
     this.views = herd.dinos.map((dino) => {
+      if (dino === herd.hunter) return new DinoView(dino, HUNTER_PALETTE);
       const palettes = PALETTES[dino.spec.kind];
       const palette = palettes[used[dino.spec.kind]++ % palettes.length]!;
       return new DinoView(dino, palette);

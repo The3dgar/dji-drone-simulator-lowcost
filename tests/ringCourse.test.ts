@@ -53,7 +53,7 @@ describe('circuito', () => {
 
 describe('parque', () => {
   it('tiene todos los árboles', () => {
-    expect(TREES).toHaveLength(75);
+    expect(TREES).toHaveLength(90);
   });
 
   it('los aros quedan dentro de los límites de su modo', () => {

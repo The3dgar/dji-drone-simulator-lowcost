@@ -54,14 +54,20 @@ Es un avión de ala fija del tamaño del drone, con ruedas. Necesita velocidad p
 | Acción | Control | Teclado |
 |---|---|---|
 | Acelerar / frenar y marcha atrás | Stick izquierdo, vertical | W / S |
-| Doblar, en el suelo y en el aire | Cualquier stick, horizontal | A / D o ← / → |
-| Subir / bajar la nariz | Stick derecho atrás / adelante | ↓ / ↑ |
+| Inclinarse y doblar (alerones) | Stick derecho, horizontal | ← / → |
+| Girar la nariz (timón): dobla más suave | Stick izquierdo, horizontal | A / D |
+| Doblar en el suelo | Cualquier stick, horizontal | A / D o ← / → |
+| Subir / bajar la nariz (elevador) | Stick derecho atrás / adelante | ↓ / ↑ |
 | Despegar o aterrizar solo | — | Espacio |
 
 - **Para despegar:** acelera y, cuando tengas velocidad, sube la nariz. En Peque se levanta solo.
-- **En el aire:** si sueltas todo, sigue volando derecho. Si frenas del todo, baja planeando.
+- **En el aire:** si sueltas todo, sigue volando derecho. Si frenas del todo, baja la nariz y planea.
+- **Subir cuesta velocidad y bajar la devuelve.** Para subir mucho rato, acelera.
+- **Pérdida (C, N y S):** si va muy lento, tiembla y aparece un aviso. Si sigue así, suenan tres pitidos y se le caen la nariz y un ala. Suelta el stick derecho (o ↓) y acelera: al bajar recupera velocidad y vuelve a volar. Cerca del suelo no hay lugar para recuperarlo. En Peque no entra en pérdida.
 - **Para aterrizar:** frena cerca del suelo y mantén la nariz derecha, o presiona Espacio.
-- **En el borde del parque** da la vuelta solo. En Peque también esquiva obstáculos.
+- **Las superficies se mueven:** mira la cola y las alas, y verás el elevador, el timón y los alerones.
+- **Al soltar la flecha o el stick** nivela las alas y sigue derecho.
+- **En el borde del parque** dobla solo, lo justo para no salirse. En Peque también esquiva obstáculos.
 - **R** en el suelo lo devuelve a la plataforma. Tiene sus propios récords.
 
 ### Velocidades
@@ -83,12 +89,27 @@ En el menú de inicio, **Mostrar dinosaurios** los prende o apaga todos juntos. 
 - **Cuellos largos (3):** mueven el cuello y la cola. Uno está en medio del circuito de Peque.
 - **Velociraptors (11):** dos manadas con recorridos largos, una por el oeste y otra por el sur. Aceleran y aflojan por ratos. Si te acercas a uno, se detiene toda su manada.
 - **Pterosaurios (3):** vuelan en círculos, por encima del límite de altura de las ayudas de Peque.
+- **Raptor negro (1):** pasea por el claro del este. En C, N y S, si te ve, chilla y corre detrás de ti por todo el parque. No ataca: se queda a unos 3 m de ti. Es más lento que el drone a fondo; para perderlo, aléjate, escóndete o sube a más de 12 m. En Peque solo pasea.
+- **Ornitoqueiro gigante (1):** negro, de 13 m de punta a punta de las alas. Da vueltas a unos 19 m de altura. En C, N y S, si le pasas a menos de 16 m, te persigue sin tocarte. Para perderlo, aléjate o baja a menos de 5 m por un rato: no puede meterse entre los árboles. En Peque solo da vueltas.
 
-No atacan ni persiguen, y se detienen cuando el drone está cerca (a menos de 2,5 m). Son sólidos: se puede chocar con ellos, pero no aterrizar encima. Los caminos directos entre los aros quedan libres.
+Los demás no persiguen, y se detienen cuando el drone está cerca (a menos de 2,5 m). Son sólidos: se puede chocar con ellos, pero no aterrizar encima. Los caminos directos entre los aros quedan libres.
+
+### Voz 📣
+
+Una voz avisa y anima: «¡Despegando!», «¡Elévate!», «¡Corre del raptor!» o «¡Guau! ¡Qué grandote!» al pasar cerca de un dinosaurio grande. Se apaga en **Para papá** o con 🔊.
+
+**Con acento latino:** la forma más fácil es agregar en Windows la voz de **español (México)**; el juego la elige solo. Otra opción es grabar las frases una sola vez con Google:
+
+1. En Google Cloud, crea un proyecto con facturación, activa **Cloud Text-to-Speech API** y crea una clave limitada a esa API.
+2. Escribe `GOOGLE_TTS_KEY=tu_clave` en un archivo `.env` de esta carpeta. Ese archivo no se sube al repositorio.
+3. Ejecuta `npm run voces`. Los audios quedan en `src/voz` y desde ahí el juego los usa sin internet. Si cambias una frase, ejecútalo de nuevo.
+
+Sin grabaciones, usa solo voces en español instaladas en la compu, para no enviar nada a internet. Si no hay ninguna, el juego sigue sin voz. En Windows se agregan en **Configuración → Hora e idioma → Voz**; después, reinicia Chrome.
 
 ### El parque 🏡🐦
 
-- **Casas:** hay cuatro distintas: de ladrillo, de madera con porche, colonial y moderna. En la moderna puedes aterrizar sobre el techo plano.
+- **Casas:** hay cuatro distintas: de ladrillo, de madera con porche, colonial y moderna. Todas tienen un pasillo de unos 2 m para pasar volando: un túnel en la de ladrillo, el porche en la de madera, la galería bajo el balcón en la colonial y un paso techado en la moderna. Puedes aterrizar en el techo plano de la moderna y en el balcón de la colonial.
+- **Círculo de árboles:** a la derecha de la salida, dos círculos de árboles forman un camino redondo para recorrer volando. Hay lugar para pasar, pero justo.
 - **Aire del drone:** si vuelas bajo, el pasto se dobla y las hojas salen volando.
 - **Pájaros:** hay tres bandadas en el cielo. Se apartan si te acercas y no se puede chocar con ellas.
 - **Desenfoque:** el fondo se difumina un poco al ir rápido. Si marea, apágalo en **Para papá**. Viene apagado si tu sistema pide reducir el movimiento.

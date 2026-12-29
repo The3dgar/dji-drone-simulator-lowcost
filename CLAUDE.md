@@ -33,7 +33,8 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - La física avanza en pasos fijos de 1/120 s (`FixedStepper`), y los gráficos se interpolan. No uses el tiempo entre cuadros en la física.
 - Medidas en metros, segundos y radianes. `y` es arriba y, con `yaw = 0`, adelante es `-z`. Un `yaw` positivo gira a la izquierda.
 - Si se mueve el drone de golpe, también hay que actualizar `previous`, para que no cuente como cruce de un aro.
-- `PlaneModel` (`src/sim/planeModel.ts`) hereda de `FlightModel`. En fase `landed` puede estar andando sobre las ruedas. Sus velocidades (`PLANE_LIMITS`) se ajustaron a mano.
+- `PlaneModel` (`src/sim/planeModel.ts`) hereda de `FlightModel`. En fase `landed` puede estar andando sobre las ruedas. Sus velocidades (`PLANE_LIMITS`) se ajustaron a mano. Subir le quita velocidad y, si va muy lento, entra en pérdida (`stalled`), salvo en Peque y en las maniobras automáticas.
+- `surfaces` guarda cómo están el elevador, los alerones y el timón. Es para los gráficos: no cambia el vuelo.
 - Los límites de C, N y S del drone salen de los datos publicados del Mini 2. La inercia y la respuesta se ajustaron a mano.
 
 ### Parque y dinosaurios
@@ -41,7 +42,9 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - El parque usa una semilla fija. Si cambias aros, casas, cercas o dinosaurios, pueden moverse los árboles.
 - Los caminos rectos de los circuitos deben quedar libres. Las pruebas lo verifican.
 - `SPECIES` (`src/sim/dinosaurs.ts`) define las medidas del cuerpo para los gráficos y los choques. Los detalles, como ojos y garras, están en `src/world/dinosaurs.ts` y pueden necesitar ajustes si cambian esas medidas.
-- `HOUSE_PLANS` (`parkLayout.ts`) define las medidas de cada estilo de casa para los gráficos y los choques. Los detalles están en `houses.ts`. Ninguna casa debe salir de `HOUSE_FOOTPRINT`.
+- `HOUSE_PLANS` (`parkLayout.ts`) define las medidas de cada estilo de casa para los gráficos y los choques. Los detalles están en `houses.ts`. Ninguna casa debe salir de `HOUSE_FOOTPRINT`, y todas tienen que conservar un pasillo de unos 2 m para pasar volando.
+- `GROVE` (`parkLayout.ts`) es el círculo de árboles. Entre los demás árboles hay al menos `TREE_GAP` metros.
+- El raptor negro (`Hunter`, en `src/sim/hunter.ts`) y el ornitoqueiro gigante (`SkyHunter`, en `skyHunter.ts`) son los únicos que persiguen, y nunca en Peque. El raptor no sigue una ruta: busca el camino con `GroundMap`. Se queda a `KEEP_DISTANCE` del drone y no ataca. El volador se mantiene por encima de `SKY_FLOOR` para no tocar árboles ni casas. `DinoHerd` está en `herd.ts`.
 - Los dinosaurios que caminan siguen una `Route` larga y cerrada. Las rutas no se deben cruzar entre sí: cada uno se detiene por su cuenta cerca del drone.
 - Los dinosaurios con el mismo `pack` comparten ruta y se detienen juntos. Si se detuviera uno solo, los demás lo atravesarían.
 - El pasto, las hojas, los pájaros y el viento son solo visuales: no cambian la física ni los choques.
@@ -63,7 +66,9 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 
 - Chocar siempre es gratis: sin vidas, créditos, pagos, anuncios ni cuentas.
 - El juego no hace solicitudes a otros sitios ni envía datos. Los récords y ajustes se guardan en `localStorage`, y debe funcionar aunque el navegador no permita guardar.
-- Peque tiene que ser amable: sin cronómetro ni castigos, y con estrellas al terminar. Los dinosaurios no atacan ni persiguen.
+- Las frases están en `phrases.ts`. `npm run voces` las graba con Google en `src/voz`: ese envío lo hace quien desarrolla, nunca el juego. La clave va solo en `.env`.
+- Sin grabaciones, la voz (`voice.ts`) usa solo voces con `localService`: las demás mandan el texto a internet. Qué decir lo decide `copilot.ts`.
+- Peque tiene que ser amable: sin cronómetro ni castigos, y con estrellas al terminar. Los dinosaurios no atacan en ningún modo, y en Peque tampoco persiguen.
 - Los gráficos y sonidos se generan con código. No agregues logos, modelos ni marcas de DJI.
 - La meta es no bajar de 30 a 45 fps a 1080p en una Intel Iris Xe. Si agregas muchos objetos iguales, usa `InstancedMesh`. No compartas un material entre mallas instanciadas y normales: Three.js vuelve a preparar el shader en cada cuadro.
 - El desenfoque trabaja sobre la pantalla ya dibujada. Guardar la escena con su profundidad costaba entre 5 y 7 ms por cuadro en esa GPU.

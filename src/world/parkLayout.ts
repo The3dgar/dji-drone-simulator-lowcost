@@ -1,6 +1,7 @@
 import { EASY_COURSE, HARD_COURSE } from '../game/ringCourse';
 import type { Collider, Vec3 } from '../sim/collisions';
 import { DINOS, dinoZones } from '../sim/dinosaurs';
+import { HUNTER } from '../sim/hunter';
 import { PARK_LIMIT } from '../sim/flightModel';
 
 /** Posiciones y obstáculos del parque. No depende de los gráficos. */
@@ -35,7 +36,7 @@ export interface Block {
 
 /** Medidas de cada estilo. Las usan los gráficos y los choques. El frente mira hacia +z. */
 export interface HousePlan {
-  /** Cuerpo de la casa. El primero sostiene el techo a dos aguas, si lo hay. */
+  /** Cuerpo de la casa. */
   walls: readonly Block[];
   /** Techo a dos aguas con la cumbrera a lo largo de x. `z` y `depth` incluyen los aleros. */
   gable?: { z: number; depth: number; width: number; bottom: number; height: number };
@@ -44,39 +45,50 @@ export interface HousePlan {
   chimney?: Block;
   porch?: Block;
   posts?: readonly Block[];
+  /** Piso con baranda en tres lados: se puede aterrizar adentro. */
   balcony?: Block;
 }
 
 export const TRUNK_RADIUS = 0.25;
+/** Lo mínimo entre dos árboles sueltos: entre las copas quedan más de 2 m. */
+export const TREE_GAP = 6;
 /** Espacio máximo que ocupa una casa, con aleros. */
-export const HOUSE_FOOTPRINT = { width: 6.8, depth: 5.8 };
+export const HOUSE_FOOTPRINT = { width: 9.6, depth: 8.8 };
 
 const block = (x: number, z: number, width: number, depth: number, bottom: number, height: number): Block =>
   ({ x, z, width, depth, bottom, height });
 
+/** Todas tienen un pasillo de más de 2 m de ancho y de alto, para pasar volando. */
 export const HOUSE_PLANS: Record<HouseStyle, HousePlan> = {
+  // Un túnel la cruza de adelante hacia atrás.
   brick: {
-    walls: [block(0, 0, 6, 4.8, 0, 2.7)],
-    gable: { z: 0, depth: 5.6, width: 6.6, bottom: 2.6, height: 2.6 },
+    walls: [block(-2.6, 0, 2.8, 4.8, 0, 2.7), block(2.6, 0, 2.8, 4.8, 0, 2.7), block(0, 0, 2.4, 4.8, 2.5, 0.2)],
+    gable: { z: 0, depth: 5.6, width: 8.6, bottom: 2.6, height: 2.6 },
     slabs: [],
-    chimney: block(2, -0.9, 0.8, 0.7, 2.7, 3),
+    chimney: block(2.6, -0.9, 0.8, 0.7, 2.7, 3),
   },
+  // Porche ancho a lo largo del frente.
   wood: {
     walls: [block(0, -0.7, 6.2, 3.8, 0, 2.9)],
-    gable: { z: 0, depth: 5.8, width: 6.8, bottom: 2.8, height: 1.5 },
+    gable: { z: 0.65, depth: 7.1, width: 6.8, bottom: 2.8, height: 1.7 },
     slabs: [],
-    porch: block(0, 2, 6.2, 1.6, 0, 0.3),
-    posts: [-2.8, -1, 1, 2.8].map((x) => block(x, 2.55, 0.3, 0.3, 0.3, 2.6)),
+    porch: block(0, 2.55, 6.2, 2.7, 0, 0.3),
+    posts: [-2.9, -1.3, 1.3, 2.9].map((x) => block(x, 3.7, 0.3, 0.3, 0.3, 2.6)),
   },
+  // Galería con columnas bajo el balcón.
   colonial: {
     walls: [block(0, -0.4, 6, 4.4, 0, 4.6)],
     gable: { z: -0.2, depth: 5.4, width: 6.6, bottom: 4.5, height: 1.2 },
     slabs: [],
-    balcony: block(0, 2.2, 3.6, 0.8, 2.45, 1.05),
+    posts: [-2.8, -1.3, 1.3, 2.8].map((x) => block(x, 4.2, 0.26, 0.26, 0, 2.6)),
+    balcony: block(0, 3.1, 6, 2.6, 2.6, 1),
   },
+  // Paso techado entre los dos volúmenes.
   modern: {
-    walls: [block(-0.8, 0, 4.6, 4.8, 0, 3), block(2.2, -0.5, 2, 3.8, 0, 2.5)],
-    slabs: [block(-0.8, 0, 5.2, 5.6, 3, 0.25), block(2.4, -0.5, 1.9, 4.2, 2.5, 0.2)],
+    walls: [block(-2.1, 0, 4.6, 4.8, 0, 3), block(3.5, -0.5, 2, 3.8, 0, 2.5)],
+    slabs: [
+      block(-2.1, 0, 5.2, 5.6, 3, 0.25), block(3.7, -0.5, 1.9, 4.2, 2.5, 0.2), block(1.45, -0.5, 2.6, 3.8, 2.7, 0.2),
+    ],
   },
 };
 
@@ -114,36 +126,55 @@ export function seededRandom(seed: number): () => number {
   };
 }
 
+/** Bosquecito: dos círculos de árboles, con un camino redondo entre ellos. */
+export const GROVE = { x: 24, z: 5, inner: 3, outer: 6.3, radius: 7.6 };
+
+function plantGrove(): Tree[] {
+  const random = seededRandom(5);
+  return ([[GROVE.inner, 5], [GROVE.outer, 10]] as const).flatMap(([distance, count]) =>
+    Array.from({ length: count }, (_, i): Tree => {
+      const angle = (i / count) * Math.PI * 2;
+      const trunk = 3 + random() * 0.4;
+      const crown = 1.05 + random() * 0.15;
+      return {
+        x: GROVE.x + Math.cos(angle) * distance, z: GROVE.z + Math.sin(angle) * distance,
+        trunk, crown, crownY: trunk + crown * 0.7,
+      };
+    }),
+  );
+}
+
 function plantTrees(count: number): Tree[] {
   const random = seededRandom(7);
   const start: Vec3 = { x: 0, y: 0, z: 0 };
   const paths = [EASY_COURSE, HARD_COURSE].map((course) => [start, ...course.map((ring) => ring.center)]);
   const trees: Tree[] = [];
   // Estas zonas quedan libres aunque no se muestren los dinosaurios: el parque es siempre el mismo.
-  const clearings = DINOS.filter((dino) => dino.altitude === 0).flatMap(dinoZones);
+  const clearings = [...DINOS, HUNTER].filter((dino) => dino.altitude === 0).flatMap(dinoZones);
 
-  for (let tries = 0; trees.length < count && tries < 5000; tries++) {
+  for (let tries = 0; trees.length < count && tries < 20000; tries++) {
     const spot = {
       x: (random() * 2 - 1) * (PARK_LIMIT - 3),
       z: (random() * 2 - 1) * (PARK_LIMIT - 3),
     };
     const blocked =
       Math.hypot(spot.x, spot.z) < 8 ||
+      Math.hypot(GROVE.x - spot.x, GROVE.z - spot.z) < GROVE.radius + 4 ||
       clearings.some((c) => Math.hypot(c.x - spot.x, c.z - spot.z) < c.radius) ||
-      HOUSES.some((h) => Math.hypot(h.x - spot.x, h.z - spot.z) < 8) ||
+      HOUSES.some((h) => Math.hypot(h.x - spot.x, h.z - spot.z) < 8.5) ||
       FENCES.some((f) => Math.hypot(f.x - spot.x, f.z - spot.z) < 7) ||
-      trees.some((t) => Math.hypot(t.x - spot.x, t.z - spot.z) < 4.5) ||
+      trees.some((t) => Math.hypot(t.x - spot.x, t.z - spot.z) < TREE_GAP) ||
       paths.some((path) => path.slice(1).some((to, i) => distanceToSegment(spot, path[i]!, to) < 5));
     if (blocked) continue;
 
-    const trunk = 2 + random();
+    const trunk = 2.7 + random();
     const crown = 1.2 + random() * 0.7;
     trees.push({ ...spot, trunk, crown, crownY: trunk + crown * 0.7 });
   }
   return trees;
 }
 
-export const TREES = plantTrees(75);
+export const TREES = [...plantGrove(), ...plantTrees(75)];
 
 function box(x: number, z: number, width: number, depth: number, bottom: number, top: number): Collider {
   return {
@@ -153,12 +184,22 @@ function box(x: number, z: number, width: number, depth: number, bottom: number,
   };
 }
 
+/** El piso del balcón y sus tres barandas. */
+function balconyBlocks({ x, z, width, depth, bottom, height }: Block): Block[] {
+  const side = (at: number) => block(x + at * (width / 2 - 0.05), z, 0.1, depth, bottom, height);
+  return [
+    block(x, z, width, depth, bottom, 0.14),
+    block(x, z + depth / 2 - 0.05, width, 0.1, bottom, height),
+    side(-1), side(1),
+  ];
+}
+
 const ROOF_LAYERS = 6;
 
 /** Obstáculos de una casa. El techo a dos aguas se arma con capas cada vez más angostas. */
 export function houseColliders({ x, z, style, facing }: House): Collider[] {
   const { walls, gable, slabs, chimney, porch, posts = [], balcony } = HOUSE_PLANS[style];
-  const blocks = [...walls, ...slabs, ...posts, chimney, porch, balcony].filter((b) => b !== undefined);
+  const blocks = [...walls, ...slabs, ...posts, ...(balcony ? balconyBlocks(balcony) : []), chimney, porch].filter((b) => b !== undefined);
   const colliders = blocks.map((b) =>
     box(x + b.x * facing, z + b.z * facing, b.width, b.depth, b.bottom, b.bottom + b.height),
   );

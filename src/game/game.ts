@@ -2,7 +2,7 @@ import { InputManager } from '../input/inputManager';
 import { Keyboard } from '../input/keyboard';
 import type { WebSerialRc } from '../input/webSerialRc';
 import type { Collider } from '../sim/collisions';
-import { DinoHerd } from '../sim/dinosaurs';
+import { DinoHerd } from '../sim/herd';
 import { FLIGHT_MODES } from '../sim/flightModes';
 import { FixedStepper, FlightModel, STEP, type FlightContext, type FlightEvent } from '../sim/flightModel';
 import { PlaneModel } from '../sim/planeModel';
@@ -12,8 +12,10 @@ import { Menu, type MenuAction, type Screen } from '../ui/menu';
 import { PARK_COLLIDERS } from '../world/parkLayout';
 import { GameScene } from '../world/scene';
 import { GameAudio } from './audio';
+import { Copilot } from './copilot';
 import { courseFor, RingRun } from './ringCourse';
 import { formatTime, loadBest, loadSettings, saveBest, saveSettings } from './storage';
+import { Voice } from './voice';
 
 type State = 'menu' | 'playing' | 'paused' | 'lost' | 'center' | 'finished';
 
@@ -34,7 +36,7 @@ export class Game {
   private readonly plane = new PlaneModel();
   /** Lo que se está volando. Solo cambia al empezar una partida. */
   flight: FlightModel = this.drone;
-  readonly herd = new DinoHerd();
+  readonly herd = new DinoHerd(PARK_COLLIDERS);
   state: State = 'menu';
   run: RingRun | null = null;
 
@@ -42,12 +44,18 @@ export class Game {
   private readonly keyboard = new Keyboard();
   private readonly input: InputManager;
   private readonly audio = new GameAudio();
+  private readonly voice = new Voice();
+  private readonly copilot = new Copilot((cue, now) => this.voice.say(cue, now));
   private readonly stepper = new FixedStepper();
   private readonly scene: GameScene;
   private readonly hud: Hud;
   private readonly menu: Menu;
 
   private colliders: readonly Collider[] = PARK_COLLIDERS;
+  /** Segundos jugados, y cuándo empezó la última persecución. */
+  private now = 0;
+  private spottedAt = -Infinity;
+  private watchedAt = 0;
   private centeredFor = 0;
   private alpha = 1;
   private lastFrame = performance.now();
@@ -120,9 +128,26 @@ export class Game {
 
   private step(input: ReturnType<InputManager['read']>): void {
     if (!this.isPlaying()) return;
-    if (this.settings.dinos && this.herd.step(STEP, this.flight.position)) this.audio.roar();
+    if (this.settings.dinos) {
+      // En Peque nadie persigue.
+      const { roar, spotted } = this.herd.step(STEP, this.flight.position, this.settings.mode !== 'peque');
+      if (roar) this.audio.roar();
+      if (spotted) {
+        this.audio.spotted();
+        this.spottedAt = this.now;
+      }
+    }
+    this.now += STEP;
     this.flight.step(STEP, input, this.context());
     for (const event of this.flight.takeEvents()) this.onFlightEvent(event);
+    if (this.now - this.watchedAt >= 0.1) {
+      this.watchedAt = this.now;
+      const { dinos } = this.settings;
+      this.copilot.watch({
+        now: this.now, flight: this.flight, plane: this.flight === this.plane,
+        dinos: dinos ? this.herd.dinos : [], chaser: dinos ? this.herd.chaser : null,
+      });
+    }
 
     const { run, flight } = this;
     if (!run) return;
@@ -153,6 +178,7 @@ export class Game {
 
   private setState(state: State): void {
     this.state = state;
+    if (state !== 'playing') this.voice.stop();
     this.centeredFor = 0;
     this.keyboard.enabled = state === 'playing';
     this.keyboard.clear();
@@ -179,6 +205,7 @@ export class Game {
     this.scene.rings.show(rings);
     this.flight = this.settings.vehicle === 'plane' ? this.plane : this.drone;
     this.flight.reset();
+    this.copilot.reset(this.now);
     this.alpha = 1;
     this.scene.cameras.gimbal = 0;
     this.scene.cameras.snap(0);
@@ -197,12 +224,15 @@ export class Game {
     }
     this.audio.finish();
     this.setState('finished');
+    this.voice.say('finish', this.now);
     this.menu.confetti();
   }
 
   private onFlightEvent(event: FlightEvent): void {
+    this.copilot.event(event, this.now);
     if (event === 'bump') this.audio.bump();
     else if (event === 'crash') this.audio.crash();
+    else if (event === 'stall') this.audio.stall();
     else if (event === 'respawn') this.scene.cameras.snap(this.flight.yaw);
   }
 
@@ -273,6 +303,7 @@ export class Game {
   private applySettings(): void {
     saveSettings(this.settings);
     this.audio.setMuted(this.settings.muted);
+    this.voice.setEnabled(this.settings.voice && !this.settings.muted);
     this.scene.setQuality(this.settings.lowQuality, this.settings.motionBlur);
     this.scene.showDinos(this.settings.dinos);
     this.showBest();
@@ -322,9 +353,16 @@ export class Game {
       speed: flight.speed,
       muted: settings.muted,
       fps: settings.showFps ? this.fps.value : null,
-      hint: this.hint(),
+      hint: this.hint() || this.chaseHint(),
       course,
     };
+  }
+
+  private chaseHint(): string {
+    if (!this.settings.dinos || this.now - this.spottedAt >= 3) return '';
+    const { chaser } = this.herd;
+    if (chaser === 'raptor') return '🦖 ¡El raptor negro te vio! ¡Escapa!';
+    return chaser === 'sky' ? '🦅 ¡El gigante volador te persigue! ¡Escapa!' : '';
   }
 
   private planeHint(): string {
@@ -340,7 +378,9 @@ export class Game {
       case 'crashed':
         return '💥 ¡Uy! Ya vuelve…';
       case 'flying':
-        return '';
+        if (this.plane.stalled) return rc ? '😵 ¡En pérdida! Suelta el stick derecho y acelera' : '😵 ¡En pérdida! Suelta ⬇️ y acelera con W';
+        if (this.plane.tooSlow) return '⚠️ ¡Muy lento! Baja la nariz o acelera';
+        return this.plane.turningBack ? '↩️ Borde del parque: dobla solo' : '';
     }
   }
 

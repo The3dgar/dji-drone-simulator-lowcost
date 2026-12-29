@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { EASY_COURSE, HARD_COURSE } from '../src/game/ringCourse';
 import { surfaceOf, type Collider, type Vec3 } from '../src/sim/collisions';
-import { DINOS, DinoHerd, Dinosaur, dinoPose, dinoZones, type DinoKind } from '../src/sim/dinosaurs';
+import { DINOS, Dinosaur, dinoPose, dinoZones, type DinoKind } from '../src/sim/dinosaurs';
+import { DinoHerd } from '../src/sim/herd';
 import { FLIGHT_MODES } from '../src/sim/flightModes';
 import {
   ASSIST_CEILING, ASSIST_LIMIT, DRONE_RADIUS, FlightModel, NEUTRAL, PARK_LIMIT, STEP, type FlightContext,
@@ -47,7 +48,7 @@ describe('ubicación', () => {
   });
 
   it('nunca invaden el camino de los aros, los aros ni la plataforma', () => {
-    const herd = new DinoHerd();
+    const herd = new DinoHerd(PARK_COLLIDERS);
     const points: Vec3[] = [{ x: 0, y: 0.3, z: 0 }];
     for (const course of [EASY_COURSE, HARD_COURSE]) {
       const path = [{ x: 0, y: 1.5, z: 0 }, ...course.map((ring) => ring.center)];
@@ -71,7 +72,7 @@ describe('ubicación', () => {
   });
 
   it('no atraviesan árboles, casas, cercas ni a otros dinosaurios, y no salen del parque', () => {
-    const herd = new DinoHerd();
+    const herd = new DinoHerd(PARK_COLLIDERS);
     let obstacle = Infinity;
     let neighbor = Infinity;
     let farthest = 0;
@@ -138,8 +139,8 @@ describe('movimiento', () => {
   });
 
   it('la manada de raptors se detiene junta, sin tocarse, y después sigue', () => {
-    const herd = new DinoHerd();
-    const raptors = herd.dinos.filter((dino) => dino.spec.kind === 'raptor');
+    const herd = new DinoHerd(PARK_COLLIDERS);
+    const raptors = herd.dinos.filter((dino) => dino.spec.pack);
     expect(raptors.length).toBeGreaterThanOrEqual(9);
     for (const visited of raptors) {
       const pack = raptors.filter((dino) => dino.spec.pack === visited.spec.pack);
@@ -191,7 +192,7 @@ describe('movimiento', () => {
   });
 
   it('reset vuelve todo al inicio', () => {
-    const herd = new DinoHerd();
+    const herd = new DinoHerd(PARK_COLLIDERS);
     const before = structuredClone(herd.colliders);
     herd.step(5, FAR);
     expect(herd.colliders).not.toEqual(before);
@@ -202,7 +203,7 @@ describe('movimiento', () => {
 
 describe('drone y dinosaurios', () => {
   const fly = (mode: 'peque' | 's', start: Vec3, forward: number, seconds: number, land = false) => {
-    const herd = new DinoHerd();
+    const herd = new DinoHerd(PARK_COLLIDERS);
     const context: FlightContext = {
       mode: FLIGHT_MODES[mode],
       assist: mode === 'peque',

@@ -5,6 +5,8 @@ import { plain } from './materials';
 import { mergeParts } from './merge';
 
 const WHEEL = 0.055;
+/** Lo máximo que se mueven el elevador, el timón y los alerones, en radianes. */
+const MAX_DEFLECTION = 0.6;
 
 /** Ala con bordes redondeados, vista desde arriba: x a lo ancho y z a lo largo. */
 function wingGeometry(span: number, root: number, tip: number, thickness: number): THREE.BufferGeometry {
@@ -23,7 +25,10 @@ export class PlaneView {
   readonly group = new THREE.Group();
   private readonly propeller = new THREE.Group();
   private readonly noseGear = new THREE.Group();
+  /** Superficies que se mueven, cada una desde su bisagra. */
   private readonly rudder = new THREE.Group();
+  private readonly elevator = new THREE.Group();
+  private readonly ailerons: THREE.Group[] = [];
   private readonly wheels: THREE.Object3D[] = [];
   private readonly disc: THREE.Mesh;
   private spin = 0;
@@ -54,7 +59,16 @@ export class PlaneView {
     for (const side of [-1, 1]) {
       add(this.group, wingGeometry(0.1, 0.17, 0.165, 0.026), red, side * 0.385, 0.015, -0.08);
     }
-    add(this.group, wingGeometry(0.34, 0.12, 0.08, 0.016), cream, 0, 0.02, 0.35);
+    add(this.group, wingGeometry(0.36, 0.12, 0.09, 0.016), cream, 0, 0.02, 0.33);
+    // Elevador en dos partes, para dejar lugar al timón.
+    this.elevator.position.set(0, 0.02, 0.385);
+    for (const side of [-1, 1]) {
+      add(this.elevator, new THREE.BoxGeometry(0.155, 0.013, 0.075), red, side * 0.1, 0, 0.04);
+      const aileron = new THREE.Group();
+      aileron.position.set(side * 0.26, 0.015, 0.008);
+      add(aileron, new THREE.BoxGeometry(0.24, 0.014, 0.065), red, 0, 0, 0.034);
+      this.ailerons.push(aileron);
+    }
 
     const fin = new THREE.Shape([
       new THREE.Vector2(-0.1, 0), new THREE.Vector2(0.02, 0.17), new THREE.Vector2(0.06, 0.17), new THREE.Vector2(0.06, 0),
@@ -63,7 +77,7 @@ export class PlaneView {
       .rotateY(-Math.PI / 2).translate(0.007, 0, 0);
     add(this.group, finGeometry, red, 0, 0.02, 0.32);
     this.rudder.position.set(0, 0.03, 0.385);
-    add(this.rudder, new THREE.BoxGeometry(0.013, 0.155, 0.055), cream, 0, 0.078, 0.028);
+    add(this.rudder, new THREE.BoxGeometry(0.014, 0.16, 0.085), cream, 0, 0.08, 0.043);
 
     // Tren fijo: dos ruedas atrás y una adelante, que dobla.
     const wheel = (parent: THREE.Object3D, x: number, y: number, z: number) => {
@@ -96,7 +110,7 @@ export class PlaneView {
     );
     this.disc.position.z = -0.4;
 
-    this.group.add(this.rudder, this.noseGear, this.propeller);
+    this.group.add(this.rudder, this.elevator, ...this.ailerons, this.noseGear, this.propeller);
     mergeParts(this.group);
     this.group.add(this.disc);
     this.group.rotation.order = 'YXZ';
@@ -116,7 +130,14 @@ export class PlaneView {
     this.propeller.rotation.z = this.spin;
     this.disc.visible = model.spinning;
     this.noseGear.rotation.y = model.steering * 0.45;
-    this.rudder.rotation.y = -model.steering * 0.4;
+    // Se exagera un poco el movimiento para que se note desde atrás.
+    const { elevator, aileron, rudder } = model.surfaces;
+    this.elevator.rotation.x = -elevator * MAX_DEFLECTION;
+    this.rudder.rotation.y = rudder * MAX_DEFLECTION;
+    // Los alerones van al revés uno del otro: sube el del lado hacia el que se inclina.
+    this.ailerons.forEach((surface, i) => {
+      surface.rotation.x = (i === 0 ? aileron : -aileron) * MAX_DEFLECTION;
+    });
     // Las ruedas solo giran si tocan el piso.
     if (model.phase === 'landed') {
       for (const wheel of this.wheels) wheel.rotation.x -= (model.forwardSpeed / WHEEL) * seconds;
