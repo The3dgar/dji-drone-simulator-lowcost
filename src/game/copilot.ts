@@ -1,4 +1,4 @@
-import type { Dinosaur } from '../sim/dinosaurs';
+import type { DinoKind, Dinosaur } from '../sim/dinosaurs';
 import type { FlightEvent, FlightModel, FlightPhase } from '../sim/flightModel';
 import type { Cue } from './phrases';
 
@@ -21,6 +21,8 @@ const LOW_HEIGHT = 0.8;
 const CLOSE = 4;
 /** Hay que alejarse esto para que vuelva a gritar. */
 const REARM = 8;
+
+const BIG: ReadonlySet<DinoKind> = new Set<DinoKind>(['trex', 'longneck', 'spinosaurus', 'ornithocheirus']);
 
 const EVENT_CUES: Partial<Record<FlightEvent, Cue>> = { takeoff: 'takeoff', crash: 'crash', stall: 'stall' };
 
@@ -65,7 +67,7 @@ export class Copilot {
     if (phase !== 'flying' || flight.height > LOW_HEIGHT || flight.speed < 1) this.lowSince = now;
     else if (now - this.lowSince > LOW_SECONDS) this.say('low', now);
 
-    const big = dinos.filter(({ spec }) => spec.kind === 'trex' || spec.kind === 'longneck' || spec.kind === 'ornithocheirus');
+    const big = dinos.filter(({ spec }) => BIG.has(spec.kind));
     const nearest = Math.min(Infinity, ...big.map((dino) => dino.distanceTo(flight.position)));
     if (nearest > REARM) this.canCheer = true;
     else if (this.canCheer && nearest < CLOSE && phase === 'flying' && flight.speed > 1.5) {

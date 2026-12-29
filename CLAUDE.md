@@ -14,7 +14,13 @@ npx vitest run tests/duml.test.ts # un solo archivo
 npm run build                     # TypeScript + dist/
 ```
 
-Antes de dar por terminado un cambio de código, ejecuta `npm test` y `npm run build`. Si el cambio se ve en pantalla, revísalo también en Chrome. El aviso de Vite por un archivo de más de 500 kB es esperable: casi todo es Three.js.
+Antes de dar por terminado un cambio de código:
+
+- **Cambio chico** (colores, frases, tamaños que no afectan choques): basta con `npm run build`.
+- **Física, choques, parque, dinosaurios, reglas, guardado o control:** ejecuta `npm test` y `npm run build`. Las pruebas del control no se saltan nunca si se toca `src/input`.
+- Si se ve en pantalla, revísalo también en Chrome. En un cambio chico alcanza con un vistazo.
+
+Con la laptop en batería, algunas pruebas pueden pasar el límite de 5 s sin que haya un error: repítelas con `npx vitest run --testTimeout=60000`. El aviso de Vite por un archivo de más de 500 kB es esperable: casi todo es Three.js.
 
 El puerto 5173 es fijo a propósito: los récords, los ajustes y el permiso del control dependen de la dirección de la página.
 
@@ -44,7 +50,7 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - `SPECIES` (`src/sim/dinosaurs.ts`) define las medidas del cuerpo para los gráficos y los choques. Los detalles, como ojos y garras, están en `src/world/dinosaurs.ts` y pueden necesitar ajustes si cambian esas medidas.
 - `HOUSE_PLANS` (`parkLayout.ts`) define las medidas de cada estilo de casa para los gráficos y los choques. Los detalles están en `houses.ts`. Ninguna casa debe salir de `HOUSE_FOOTPRINT`, y todas tienen que conservar un pasillo de unos 2 m para pasar volando.
 - `GROVE` (`parkLayout.ts`) es el círculo de árboles. Entre los demás árboles hay al menos `TREE_GAP` metros.
-- El raptor negro (`Hunter`, en `src/sim/hunter.ts`) y el ornitoqueiro gigante (`SkyHunter`, en `skyHunter.ts`) son los únicos que persiguen, y nunca en Peque. El raptor no sigue una ruta: busca el camino con `GroundMap`. Se queda a `KEEP_DISTANCE` del drone y no ataca. El volador se mantiene por encima de `SKY_FLOOR` para no tocar árboles ni casas. `DinoHerd` está en `herd.ts`.
+- Los raptors negros (`Hunter`, en `src/sim/hunter.ts`) y los ornitoqueiros gigantes (`SkyHunter`, en `skyHunter.ts`) son los únicos que persiguen, y nunca en Peque. El raptor no sigue una ruta al perseguir: busca el camino con `GroundMap`. Se queda a `KEEP_DISTANCE` del drone y no ataca. Los que comparten `pack` salen juntos. El volador se mantiene por encima de `SKY_FLOOR` para no tocar árboles ni casas. `DinoHerd` está en `herd.ts`.
 - Los dinosaurios que caminan siguen una `Route` larga y cerrada. Las rutas no se deben cruzar entre sí: cada uno se detiene por su cuenta cerca del drone.
 - Los dinosaurios con el mismo `pack` comparten ruta y se detienen juntos. Si se detuviera uno solo, los demás lo atravesarían.
 - El pasto, las hojas, los pájaros y el viento son solo visuales: no cambian la física ni los choques.

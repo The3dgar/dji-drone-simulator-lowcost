@@ -2,7 +2,7 @@ import { surfaceOf, type Collider, type Vec3 } from './collisions';
 
 /** Movimiento y choques de los dinosaurios. No depende de los gráficos. */
 
-export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor' | 'ornithocheirus';
+export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor' | 'ornithocheirus' | 'spinosaurus';
 export type SectionName = 'body' | 'neck' | 'tail';
 
 /** Punto de la columna: altura, posición (negativa hacia adelante) y grosor. */
@@ -85,6 +85,28 @@ export const SPECIES: Record<DinoKind, Species> = {
       },
     ],
     limbs: [{ from: { x: 0.2, y: 0, z: -0.2 }, to: { x: 2.1, y: 0, z: -0.2 }, radius: 0.2 }],
+  },
+  /** Más chico que un cuello largo, con hocico de cocodrilo y una vela en el lomo. */
+  spinosaurus: {
+    sections: [
+      {
+        name: 'body', sway: 0, swaySpeed: 0,
+        nodes: [[1.7, 0.8, 0.5], [1.8, 0.1, 0.66], [1.85, -0.7, 0.66], [2, -1.4, 0.48]],
+      },
+      {
+        name: 'neck', sway: 0.16, swaySpeed: 1,
+        nodes: [[2, -1.3, 0.46], [2.35, -1.9, 0.36], [2.6, -2.4, 0.4], [2.5, -3.1, 0.24], [2.42, -3.9, 0.14]],
+      },
+      {
+        name: 'tail', sway: 0.2, swaySpeed: 1.3,
+        nodes: [[1.7, 0.7, 0.5], [1.65, 1.7, 0.37], [1.7, 2.8, 0.22], [1.8, 4, 0.07]],
+      },
+    ],
+    limbs: [
+      { from: { x: 0.5, y: 1.5, z: 0 }, to: { x: 0.5, y: 0.27, z: 0 }, radius: 0.26 },
+      // La vela.
+      { from: { x: 0.02, y: 2.75, z: 0.45 }, to: { x: 0.02, y: 2.95, z: -0.85 }, radius: 0.4 },
+    ],
   },
   /** Gigante: 13 m de punta a punta de las alas. */
   ornithocheirus: {
@@ -208,6 +230,11 @@ const SOUTH_ROUTE = new Route([
 const NORTH_ROUTE = new Route([
   [-5, -33], [5, -28], [17, -27], [31, -29], [40, -37], [36, -49], [21, -51], [5, -50], [-9, -47], [-14, -39],
 ]);
+/** Del claro del noroeste hasta cerca de la casa de ladrillo, por debajo de los aros altos. */
+const NORTHWEST_ROUTE = new Route([
+  [-38, -52], [-29, -54.5], [-21, -51], [-21, -42], [-19, -32], [-15, -21], [-18, -16],
+  [-24, -19], [-25.5, -28], [-28, -38], [-34, -44.5],
+]);
 const EAST_ROUTE = new Route([[40, 27], [51, 24], [55, 38], [51, 52], [39, 53], [37, 40]]);
 
 const onRoute = (kind: DinoKind, route: Route, spec: Partial<DinoSpec> & { speed: number }): DinoSpec => ({
@@ -227,6 +254,7 @@ const pack = (name: string, route: Route, count: number, speed: number): DinoSpe
 export const DINOS: readonly DinoSpec[] = [
   onRoute('trex', NORTH_ROUTE, { speed: 1.8 }),
   onRoute('trex', EAST_ROUTE, { speed: 1.9, scale: 1.15, start: 2 }),
+  onRoute('spinosaurus', NORTHWEST_ROUTE, { speed: 2.4, start: 1 }),
   { kind: 'longneck', scale: 1, x: 10, z: -9, altitude: 0, walk: 0, speed: 0, start: Math.PI / 4 },
   { kind: 'longneck', scale: 0.8, x: 0, z: 22, altitude: 0, walk: 0, speed: 0, start: Math.PI / 2 },
   { kind: 'longneck', scale: 1.35, x: 46, z: -14, altitude: 0, walk: 0, speed: 0, start: Math.PI },

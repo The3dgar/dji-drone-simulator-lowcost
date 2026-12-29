@@ -86,11 +86,12 @@ En C, N y S, un choque fuerte tira el drone, que vuelve en 2 segundos. El mejor 
 En el menú de inicio, **Mostrar dinosaurios** los prende o apaga todos juntos. El juego recuerda lo que elegiste.
 
 - **T-rex (2):** recorren el norte y el este del parque. Si te acercas, rugen suave una vez; para que vuelvan a rugir, hay que alejarse.
+- **Espinosaurio (1):** verde, con una vela naranja en el lomo. Es más chico que un cuello largo y va rápido, por el noroeste.
 - **Cuellos largos (3):** mueven el cuello y la cola. Uno está en medio del circuito de Peque.
 - **Velociraptors (11):** dos manadas con recorridos largos, una por el oeste y otra por el sur. Aceleran y aflojan por ratos. Si te acercas a uno, se detiene toda su manada.
 - **Pterosaurios (3):** vuelan en círculos, por encima del límite de altura de las ayudas de Peque.
-- **Raptor negro (1):** pasea por el claro del este. En C, N y S, si te ve, chilla y corre detrás de ti por todo el parque. No ataca: se queda a unos 3 m de ti. Es más lento que el drone a fondo; para perderlo, aléjate, escóndete o sube a más de 12 m. En Peque solo pasea.
-- **Ornitoqueiro gigante (1):** negro, de 13 m de punta a punta de las alas. Da vueltas a unos 19 m de altura. En C, N y S, si le pasas a menos de 16 m, te persigue sin tocarte. Para perderlo, aléjate o baja a menos de 5 m por un rato: no puede meterse entre los árboles. En Peque solo da vueltas.
+- **Raptors negros (3):** con colmillos. Uno pasea por el claro del este, y una pareja, por el suroeste. En C, N y S, si uno te ve, chilla y corre detrás de ti por todo el parque; la pareja sale junta. No atacan: se quedan a unos 3 m de ti. Son más lentos que el drone a fondo; para perderlo, aléjate, escóndete o sube a más de 12 m. En Peque solo pasean.
+- **Ornitoqueiros gigantes (2):** negros y con colmillos, de unos 12 a 13 m de punta a punta de las alas. Uno da vueltas por todo el parque a unos 19 m de altura, y el otro, por el sureste, a unos 12 m. En C, N y S, si le pasas a menos de 16 m a uno, te persigue sin tocarte. Para perderlo, aléjate o baja a menos de 5 m por un rato: no pueden meterse entre los árboles. En Peque solo dan vueltas.
 
 Los demás no persiguen, y se detienen cuando el drone está cerca (a menos de 2,5 m). Son sólidos: se puede chocar con ellos, pero no aterrizar encima. Los caminos directos entre los aros quedan libres.
 

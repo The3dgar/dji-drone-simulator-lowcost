@@ -19,6 +19,7 @@ const PALETTES: Record<DinoKind, Palette[]> = {
     { skin: 0xe07a3f, stripe: 0xa94a2a, belly: 0xffe0ac },
     { skin: 0x9a6fd0, stripe: 0x6a45a0, belly: 0xeadcff },
   ],
+  spinosaurus: [{ skin: 0x3f9d6b, stripe: 0xf0703a, belly: 0xf3efc4 }],
   longneck: [
     { skin: 0x4fb3bf, stripe: 0x2f8592, belly: 0xd9f5e5 },
     { skin: 0xf291b2, stripe: 0xd0648c, belly: 0xffe6ee },
@@ -38,7 +39,7 @@ const PALETTES: Record<DinoKind, Palette[]> = {
   ],
 };
 
-/** El raptor negro, que persigue. */
+/** Los raptors negros, que persiguen. */
 const HUNTER_PALETTE: Palette = { skin: 0x23262e, stripe: 0xd8323c, belly: 0x4a4f5c };
 
 const SIDES = 14;
@@ -166,7 +167,7 @@ class DinoView {
   private flap = 0.28;
   private flapSpeed = 4;
 
-  constructor(private readonly dino: Dinosaur, private readonly palette: Palette) {
+  constructor(private readonly dino: Dinosaur, private readonly palette: Palette, private readonly fangs = false) {
     const { kind, scale } = dino.spec;
     this.group.rotation.order = 'YXZ';
     this.group.scale.setScalar(scale);
@@ -187,6 +188,7 @@ class DinoView {
     if (kind === 'trex') this.buildTrex();
     else if (kind === 'longneck') this.buildLongneck();
     else if (kind === 'raptor') this.buildRaptor();
+    else if (kind === 'spinosaurus') this.buildSpinosaurus();
     else if (kind === 'ornithocheirus') this.buildOrnithocheirus();
     else this.buildPterosaur();
     this.paintParts();
@@ -248,18 +250,7 @@ class DinoView {
         new THREE.Vector3(side * 0.75, 2.3, -2), new THREE.Vector3(side * 0.68, 2.2, -2.35), 0.1, 0.08,
       );
 
-      const leg = new THREE.Group();
-      leg.position.set(side * 0.8, 2.4, 0);
-      this.group.add(leg);
-      addMesh(leg, new THREE.SphereGeometry(0.62, 14, 10), this.skin, 0, -0.1, 0).scale.set(0.75, 1.15, 1);
-      addTube(leg, this.skin, new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, -1.15, -0.3), 0.45, 0.28);
-      addTube(leg, this.skin, new THREE.Vector3(0, -1.15, -0.3), new THREE.Vector3(0, -2.15, 0.1), 0.27, 0.19);
-      addMesh(leg, new THREE.BoxGeometry(0.5, 0.22, 0.85), this.skin, 0, -2.29, -0.2);
-      for (const toe of [-0.17, 0, 0.17]) {
-        const claw = addMesh(leg, new THREE.ConeGeometry(0.07, 0.22, 8), white, toe, -2.32, -0.7);
-        claw.rotation.x = -Math.PI / 2;
-      }
-      this.legs.push(leg);
+      this.buildLeg(side, 0.8, 2.4, 1);
     }
 
     this.jaw = new THREE.Group();
@@ -275,6 +266,50 @@ class DinoView {
         const upper = addMesh(neck, tooth, white, side * (0.38 - i * 0.04), 3.74, -3.4 - i * 0.24);
         upper.rotation.x = Math.PI;
       }
+    }
+  }
+
+  /** Pata grande de dos segmentos, con garras. Sirve para los que caminan en dos patas. */
+  private buildLeg(side: number, x: number, hip: number, scale: number): void {
+    const leg = new THREE.Group();
+    leg.position.set(side * x, hip, 0);
+    leg.scale.setScalar(scale);
+    this.group.add(leg);
+    addMesh(leg, new THREE.SphereGeometry(0.62, 14, 10), this.skin, 0, -0.1, 0).scale.set(0.75, 1.15, 1);
+    addTube(leg, this.skin, new THREE.Vector3(0, -0.3, 0), new THREE.Vector3(0, -1.15, -0.3), 0.45, 0.28);
+    addTube(leg, this.skin, new THREE.Vector3(0, -1.15, -0.3), new THREE.Vector3(0, -2.15, 0.1), 0.27, 0.19);
+    addMesh(leg, new THREE.BoxGeometry(0.5, 0.22, 0.85), this.skin, 0, -2.29, -0.2);
+    for (const toe of [-0.17, 0, 0.17]) {
+      const claw = addMesh(leg, new THREE.ConeGeometry(0.07, 0.22, 8), white, toe, -2.32, -0.7);
+      claw.rotation.x = -Math.PI / 2;
+    }
+    this.legs.push(leg);
+  }
+
+  /** Vela con varillas en el lomo, hocico largo y brazos fuertes. */
+  private buildSpinosaurus(): void {
+    const { neck, body } = this.parts;
+    this.stride = 0.42;
+    this.pace = 2.9;
+    addEyes(neck, 0.27, 2.86, -2.5, 0.12);
+    this.addFangs(neck, [[2.32, 0.17, -3.05], [2.3, 0.14, -3.35], [2.3, 0.11, -3.65]], 0.13);
+    for (const side of [-1, 1]) {
+      addMesh(neck, new THREE.SphereGeometry(0.03, 8, 6), black, side * 0.08, 2.54, -3.86);
+      const elbow = new THREE.Vector3(side * 0.6, 1.45, -1.25);
+      addTube(body, this.skin, new THREE.Vector3(side * 0.42, 1.8, -1.15), elbow, 0.15, 0.11);
+      addTube(body, this.skin, elbow, new THREE.Vector3(side * 0.52, 1.2, -1.6), 0.1, 0.07);
+      this.buildLeg(side, 0.5, 1.55, 0.645);
+    }
+
+    // La vela: una hoja fina, vista de costado. En la forma, x va hacia atrás.
+    const outline = [[-1.5, 2.2], [-1.3, 2.75], [-0.85, 3.2], [-0.2, 3.36], [0.45, 3.15], [0.85, 2.7], [1.05, 1.95]];
+    const shape = new THREE.Shape([[-1.3, 1.9], ...outline, [0.6, 1.8]].map(([z, y]) => new THREE.Vector2(z!, y!)));
+    const place = (geometry: THREE.BufferGeometry) => geometry.rotateY(-Math.PI / 2);
+    const sail = new THREE.ExtrudeGeometry(shape, { depth: 0.05, bevelEnabled: false }).translate(0, 0, -0.025);
+    addMesh(body, place(sail), plain(this.palette.stripe, 0.5));
+    const rod = plain(0xffc77a, 0.5);
+    for (const [z, y] of outline.slice(1, -1)) {
+      addTube(body, rod, new THREE.Vector3(0, 2.1, z! * 0.75), new THREE.Vector3(0, y! - 0.05, z), 0.05, 0.035);
     }
   }
 
@@ -315,6 +350,7 @@ class DinoView {
     this.stride = 0.55;
     this.pace = 3.6;
     addEyes(neck, 0.12, 1.57, -0.9, 0.065);
+    if (this.fangs) this.addFangs(neck, [[1.4, 0.085, -1.0], [1.385, 0.065, -1.11], [1.375, 0.045, -1.21]], 0.1);
     const feathers = plain(this.palette.stripe, 0.7);
     const feather = new THREE.SphereGeometry(1, 8, 6);
     const addFeather = (parent: THREE.Object3D, x: number, y: number, z: number, length: number, up: number) => {
@@ -355,6 +391,17 @@ class DinoView {
     }
   }
 
+  /** Colmillos a los dos lados del hocico, hacia abajo. El de adelante es el más corto. */
+  private addFangs(parent: THREE.Object3D, places: [y: number, x: number, z: number][], length: number): void {
+    places.forEach(([y, x, z], i) => {
+      const size = length * (1 - i * 0.15);
+      for (const side of [-1, 1]) {
+        const fang = addMesh(parent, new THREE.ConeGeometry(size * 0.24, size, 8), white, side * x, y - size * 0.35, z);
+        fang.rotation.x = Math.PI;
+      }
+    });
+  }
+
   private buildPterosaur(): void {
     const { neck } = this.parts;
     addEyes(neck, 0.17, 0.5, -1.55, 0.08);
@@ -381,6 +428,7 @@ class DinoView {
     this.flap = 0.2;
     this.flapSpeed = 2.3;
     addEyes(neck, 0.32, 1.06, -3, 0.13);
+    this.addFangs(neck, [[0.54, 0.17, -3.85], [0.52, 0.14, -4.2], [0.51, 0.11, -4.55], [0.5, 0.08, -4.9]], 0.26);
     const accent = plain(this.palette.stripe, 0.4);
     for (const side of [-1, 1]) {
       const crest = addMesh(neck, new THREE.SphereGeometry(1, 18, 12), accent, 0, 0.64 + side * 0.2, -4.65);
@@ -433,9 +481,9 @@ export class HerdView {
   private readonly views: DinoView[];
 
   constructor(herd: DinoHerd) {
-    const used: Record<DinoKind, number> = { trex: 0, longneck: 0, pterosaur: 0, raptor: 0, ornithocheirus: 0 };
+    const used: Record<DinoKind, number> = { trex: 0, longneck: 0, pterosaur: 0, raptor: 0, ornithocheirus: 0, spinosaurus: 0 };
     this.views = herd.dinos.map((dino) => {
-      if (dino === herd.hunter) return new DinoView(dino, HUNTER_PALETTE);
+      if (herd.hunters.some((hunter) => hunter === dino)) return new DinoView(dino, HUNTER_PALETTE, true);
       const palettes = PALETTES[dino.spec.kind];
       const palette = palettes[used[dino.spec.kind]++ % palettes.length]!;
       return new DinoView(dino, palette);

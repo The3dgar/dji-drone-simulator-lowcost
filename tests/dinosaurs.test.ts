@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EASY_COURSE, HARD_COURSE } from '../src/game/ringCourse';
 import { surfaceOf, type Collider, type Vec3 } from '../src/sim/collisions';
-import { DINOS, Dinosaur, dinoPose, dinoZones, type DinoKind } from '../src/sim/dinosaurs';
+import { DINOS, SPECIES, Dinosaur, dinoPose, dinoZones, type DinoKind } from '../src/sim/dinosaurs';
 import { DinoHerd } from '../src/sim/herd';
 import { FLIGHT_MODES } from '../src/sim/flightModes';
 import {
@@ -140,7 +140,7 @@ describe('movimiento', () => {
 
   it('la manada de raptors se detiene junta, sin tocarse, y después sigue', () => {
     const herd = new DinoHerd(PARK_COLLIDERS);
-    const raptors = herd.dinos.filter((dino) => dino.spec.pack);
+    const raptors = herd.dinos.filter((dino) => DINOS.includes(dino.spec) && dino.spec.pack);
     expect(raptors.length).toBeGreaterThanOrEqual(9);
     for (const visited of raptors) {
       const pack = raptors.filter((dino) => dino.spec.pack === visited.spec.pack);
@@ -173,6 +173,16 @@ describe('movimiento', () => {
     for (const spec of DINOS.filter((d) => d.route)) {
       expect(spec.route!.length / spec.speed).toBeGreaterThan(40);
     }
+  });
+
+  it('el espinosaurio es más chico que un cuello largo y más rápido que un T-rex', () => {
+    const length = (kind: DinoKind) => {
+      const places = SPECIES[kind].sections.flatMap(({ nodes }) => nodes.map(([, z]) => z));
+      return Math.max(...places) - Math.min(...places);
+    };
+    const speeds = (kind: DinoKind) => DINOS.filter((d) => d.kind === kind).map((d) => d.speed);
+    expect(length('spinosaurus')).toBeLessThan(length('longneck') * 0.8);
+    expect(Math.min(...speeds('spinosaurus'))).toBeGreaterThan(Math.max(...speeds('trex')));
   });
 
   it('el T-rex ruge una vez por visita', () => {

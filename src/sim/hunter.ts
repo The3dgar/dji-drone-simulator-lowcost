@@ -2,12 +2,25 @@ import { surfaceOf, type Collider, type Vec3 } from './collisions';
 import { Dinosaur, PERSONAL_SPACE, Route, type DinoSpec, type Pose } from './dinosaurs';
 import { GroundMap } from './groundMap';
 
-/** El claro del este, donde pasea mientras no ve a nadie. */
-const HOME_ROUTE = new Route([[41, 1], [49, 0], [53, 8], [50, 15], [43, 15], [39, 8]]);
+/** Un raptor negro con su paseo. Empieza a `behind` metros del inicio de la ruta. */
+export interface HunterSpec extends DinoSpec {
+  route: Route;
+  behind: number;
+}
 
-export const HUNTER: DinoSpec = {
-  kind: 'raptor', scale: 1.1, ...HOME_ROUTE.at(0), altitude: 0, walk: 0, speed: 1.8, start: 0.5, route: HOME_ROUTE,
-};
+const EAST = new Route([[41, 1], [49, 0], [53, 8], [50, 15], [43, 15], [39, 8]]);
+const SOUTHWEST = new Route([[-49, 43], [-39, 42], [-30, 44], [-30, 51], [-39, 53], [-50, 52]]);
+
+const hunter = (route: Route, spec: Partial<HunterSpec> = {}): HunterSpec => ({
+  kind: 'raptor', scale: 1.1, ...route.at(0), altitude: 0, walk: 0, speed: 1.8, start: 0.5, route, behind: 0, ...spec,
+});
+
+/** Uno en el claro del este y una pareja en el suroeste. */
+export const HUNTERS: readonly HunterSpec[] = [
+  hunter(EAST),
+  hunter(SOUTHWEST, { pack: 'negros' }),
+  hunter(SOUTHWEST, { pack: 'negros', behind: 6, scale: 1, start: 2 }),
+];
 
 /** Más lento que el drone en C, N y S: siempre se puede escapar. */
 export const CHASE_SPEED = 5;
@@ -24,12 +37,21 @@ const LOSE_SECONDS = 8;
 export const KEEP_DISTANCE = 3;
 const TURN_SPEED = 4;
 /** Espacio (m) que ocupa al girar en el lugar, de la cabeza a la cola, con un poco de margen. */
-const BODY = 2.2;
-const BODY_HEIGHT = 2;
+export const BODY = 2.2;
+export const BODY_HEIGHT = 2;
 const REPLAN_SECONDS = 0.3;
 
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
 const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
+/** Por dónde pueden caminar. Se arma una vez y lo usan todos. */
+export function hunterMap(obstacles: readonly Collider[], others: readonly Dinosaur[]): GroundMap {
+  // Los dinosaurios que están parados también son obstáculos fijos.
+  const still = others.filter(({ spec }) => spec.altitude === 0 && spec.walk === 0 && !spec.route).map(
+    ({ spec }): Collider => ({ type: 'cylinder', x: spec.x, z: spec.z, radius: 6.5 * spec.scale, bottom: 0, top: 3 }),
+  );
+  return new GroundMap([...obstacles, ...still], BODY, BODY_HEIGHT);
+}
 
 /** Raptor negro: persigue al drone cuando lo ve. No sigue una ruta fija, sino que esquiva los obstáculos. */
 export class Hunter extends Dinosaur {
@@ -43,36 +65,37 @@ export class Hunter extends Dinosaur {
   private planTime = 0;
   private plan: { x: number; z: number } | null = null;
   private lap = 0;
-  private readonly map: GroundMap;
   private readonly walls: readonly Collider[];
 
-  /** `obstacles` es lo que no se mueve, y `others`, los demás dinosaurios. */
-  constructor(obstacles: readonly Collider[], private readonly others: readonly Dinosaur[]) {
-    super(HUNTER);
-    // Los que están parados también son obstáculos fijos.
-    const still = others.filter(({ spec }) => spec.altitude === 0 && spec.walk === 0 && !spec.route).map(
-      ({ spec }): Collider => ({ type: 'cylinder', x: spec.x, z: spec.z, radius: 6.5 * spec.scale, bottom: 0, top: 3 }),
-    );
-    this.map = new GroundMap([...obstacles, ...still], BODY, BODY_HEIGHT);
+  /** `others` son los demás dinosaurios, también los otros raptors negros. */
+  constructor(
+    private readonly home: HunterSpec,
+    obstacles: readonly Collider[],
+    private readonly map: GroundMap,
+    private readonly others: () => readonly Dinosaur[],
+  ) {
+    super(home);
     this.walls = obstacles.filter((c) => c.type === 'box' || c.type === 'cylinder');
     this.reset();
   }
 
   override reset(): void {
     // La clase base llama a `reset` solo desde afuera: aquí ya existen todos los campos.
-    const { x, z } = HOME_ROUTE.at(0);
-    const next = HOME_ROUTE.at(1);
+    const { route, behind } = this.home;
+    const { x, z } = route.at(-behind);
+    const next = route.at(1 - behind);
     this.place = { x, y: 0, z, yaw: Math.atan2(x - next.x, z - next.z) };
     this.before = { ...this.place };
     this.chasing = false;
-    this.walked = this.walkedBefore = this.speed = this.unseen = this.planTime = this.lap = 0;
+    this.walked = this.walkedBefore = this.speed = this.unseen = this.planTime = 0;
+    this.lap = -behind;
     this.plan = null;
     super.reset();
   }
 
   override pose(alpha = 1): Pose {
     // La clase base la usa antes de que existan los campos de esta.
-    if (!this.place) return { x: HUNTER.x, y: 0, z: HUNTER.z, yaw: 0 };
+    if (!this.place) return { x: this.spec.x, y: 0, z: this.spec.z, yaw: 0 };
     const { before, place } = this;
     const mix = (a: number, b: number) => a + (b - a) * alpha;
     return {
@@ -113,9 +136,15 @@ export class Hunter extends Dinosaur {
     const waiting = this.chasing ? away < KEEP_DISTANCE : this.distanceTo(drone) < PERSONAL_SPACE;
     // Frena de a poco al llegar, para no pasarse.
     const chaseSpeed = Math.min(CHASE_SPEED, 0.3 + (away - KEEP_DISTANCE) * 2);
-    this.walk(dt, waiting ? 0 : this.chasing ? chaseSpeed : HUNTER.speed, waiting ? (this.chasing ? drone : null) : this.plan);
+    this.walk(dt, waiting ? 0 : this.chasing ? chaseSpeed : this.home.speed, waiting ? (this.chasing ? drone : null) : this.plan);
     this.placeColliders();
     return spotted;
+  }
+
+  /** Su compañero vio al drone: también lo persigue. */
+  join(): void {
+    this.chasing = true;
+    this.unseen = this.planTime = 0;
   }
 
   private sees(drone: Vec3, away: number): boolean {
@@ -136,8 +165,9 @@ export class Hunter extends Dinosaur {
 
   /** El siguiente punto de su paseo. */
   private homeGoal(): { x: number; z: number } {
-    let goal = HOME_ROUTE.at(this.lap);
-    while (Math.hypot(goal.x - this.place.x, goal.z - this.place.z) < 3) goal = HOME_ROUTE.at(this.lap += 0.5);
+    const { route } = this.home;
+    let goal = route.at(this.lap);
+    while (Math.hypot(goal.x - this.place.x, goal.z - this.place.z) < 3) goal = route.at(this.lap += 0.5);
     return goal;
   }
 
@@ -188,8 +218,17 @@ export class Hunter extends Dinosaur {
   private neighbors(): { x: number; z: number; gap: number }[] {
     const { place } = this;
     const result: { x: number; z: number; gap: number }[] = [];
-    for (const { spec, colliders } of this.others) {
-      if (spec.altitude > 0) continue;
+    for (const other of this.others()) {
+      const { spec, colliders } = other;
+      if (other === this || spec.altitude > 0) continue;
+      if (other instanceof Hunter) {
+        // Los dos pueden girar en el lugar: se mide de centro a centro, con lo que ocupa el otro.
+        const at = other.pose();
+        const [dx, dz] = [place.x - at.x, place.z - at.z];
+        const apart = Math.max(0.01, Math.hypot(dx, dz));
+        if (apart < BODY * 2 + 2) result.push({ x: dx / apart, z: dz / apart, gap: apart - BODY });
+        continue;
+      }
       const first = colliders[0]!.a;
       if (Math.hypot(first.x - place.x, first.z - place.z) > 14) continue;
       for (const part of colliders) {

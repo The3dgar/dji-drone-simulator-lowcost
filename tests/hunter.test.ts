@@ -2,14 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { surfaceOf, type Vec3 } from '../src/sim/collisions';
 import { DinoHerd } from '../src/sim/herd';
 import { DRONE_RADIUS, STEP } from '../src/sim/flightModel';
-import { KEEP_DISTANCE } from '../src/sim/hunter';
+import { KEEP_DISTANCE, type Hunter } from '../src/sim/hunter';
 import { PARK_COLLIDERS } from '../src/world/parkLayout';
 
 const FAR: Vec3 = { x: 0, y: 500, z: 0 };
 
 function chase(seconds: number, drone: (time: number) => Vec3, enabled = true) {
   const herd = new DinoHerd(PARK_COLLIDERS);
-  const { hunter } = herd;
+  const hunter = herd.hunters[0]!;
   const result = { herd, hunter, spotted: 0, touch: Infinity, obstacle: Infinity, neighbor: Infinity, chased: 0 };
   for (let i = 0; i < seconds / STEP; i++) {
     const at = drone(i * STEP);
@@ -40,6 +40,33 @@ describe('raptor negro', () => {
     expect(result.hunter.chasing).toBe(true);
     expect(gapTo(result, drone)).toBeLessThan(KEEP_DISTANCE + 0.5);
     expect(result.touch).toBeGreaterThan(DRONE_RADIUS + 0.3);
+  });
+
+  it('la pareja del suroeste pasea junta, sale junta a perseguir y no se choca', () => {
+    const herd = new DinoHerd(PARK_COLLIDERS);
+    const [, one, two] = herd.hunters as [Hunter, Hunter, Hunter];
+    let gap = Infinity;
+    const run = (seconds: number, drone: (time: number) => Vec3) => {
+      let alone = 0;
+      for (let i = 0; i < seconds / STEP; i++) {
+        herd.step(STEP, drone(i * STEP), true);
+        if (one.chasing !== two.chasing) alone += STEP;
+        if (i % 12) continue;
+        for (const { a, b, radius } of one.colliders) {
+          for (const p of [a, b]) gap = Math.min(gap, two.distanceTo(p) - radius);
+        }
+      }
+      return alone;
+    };
+    const apart = () => Math.hypot(one.pose().x - two.pose().x, one.pose().z - two.pose().z);
+    run(40, () => FAR);
+    expect(apart()).toBeLessThan(12);
+    // El drone aparece en el claro y después da vueltas alrededor.
+    expect(run(8, () => ({ x: -40, y: 1.5, z: 47 }))).toBeLessThan(0.1);
+    expect(one.chasing && two.chasing).toBe(true);
+    run(40, (time) => ({ x: -40 + 8 * Math.sin(time * 0.5), y: 1.5, z: 47 + 4 * Math.sin(time * 0.8) }));
+    expect(gap).toBeGreaterThan(0.2);
+    expect(herd.hunters[0]!.chasing).toBe(false);
   });
 
   it('en Peque no persigue: pasea', () => {

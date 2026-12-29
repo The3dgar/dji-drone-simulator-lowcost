@@ -1,7 +1,7 @@
 import { EASY_COURSE, HARD_COURSE } from '../game/ringCourse';
 import type { Collider, Vec3 } from '../sim/collisions';
 import { DINOS, dinoZones } from '../sim/dinosaurs';
-import { HUNTER } from '../sim/hunter';
+import { HUNTERS } from '../sim/hunter';
 import { PARK_LIMIT } from '../sim/flightModel';
 
 /** Posiciones y obstáculos del parque. No depende de los gráficos. */
@@ -150,7 +150,7 @@ function plantTrees(count: number): Tree[] {
   const paths = [EASY_COURSE, HARD_COURSE].map((course) => [start, ...course.map((ring) => ring.center)]);
   const trees: Tree[] = [];
   // Estas zonas quedan libres aunque no se muestren los dinosaurios: el parque es siempre el mismo.
-  const clearings = [...DINOS, HUNTER].filter((dino) => dino.altitude === 0).flatMap(dinoZones);
+  const clearings = [...DINOS, ...HUNTERS].filter((dino) => dino.altitude === 0).flatMap(dinoZones);
 
   for (let tries = 0; trees.length < count && tries < 20000; tries++) {
     const spot = {
