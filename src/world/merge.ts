@@ -20,7 +20,9 @@ export function mergeParts(root: THREE.Object3D, keep: ReadonlySet<THREE.Object3
     if (meshes.length < 2) continue;
     const parts = meshes.map((mesh) => {
       mesh.updateMatrix();
-      return mesh.geometry.clone().applyMatrix4(mesh.matrix);
+      // Solo se pueden juntar si ninguna usa índice, o si lo usan todas.
+      const geometry = mesh.geometry.index ? mesh.geometry.toNonIndexed() : mesh.geometry.clone();
+      return geometry.applyMatrix4(mesh.matrix);
     });
     const merged = new THREE.Mesh(mergeGeometries(parts), material);
     merged.castShadow = true;

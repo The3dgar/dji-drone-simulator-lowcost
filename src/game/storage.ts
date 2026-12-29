@@ -1,6 +1,9 @@
 import { FLIGHT_MODES, type ModeId } from '../sim/flightModes';
 
+export type VehicleId = 'drone' | 'plane';
+
 export interface Settings {
+  vehicle: VehicleId;
   mode: ModeId;
   dinos: boolean;
   assist: boolean;
@@ -12,6 +15,7 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
+  vehicle: 'drone',
   mode: 'peque',
   dinos: true,
   assist: true,
@@ -23,7 +27,9 @@ const DEFAULTS: Settings = {
 };
 
 const SETTINGS_KEY = 'drone.settings';
-const bestKey = (mode: ModeId) => `drone.best.${mode}`;
+/** Los récords del drone conservan su nombre de siempre. */
+const bestKey = (mode: ModeId, vehicle: VehicleId) =>
+  vehicle === 'drone' ? `drone.best.${mode}` : `drone.best.${vehicle}.${mode}`;
 
 /** Si el navegador bloquea el almacenamiento, el juego sigue sin guardar. */
 function read(key: string): string | null {
@@ -56,6 +62,7 @@ export function loadSettings(): Settings {
       const value = saved[key];
       if (typeof value === 'boolean') settings[key] = value;
     }
+    if (saved.vehicle === 'drone' || saved.vehicle === 'plane') settings.vehicle = saved.vehicle;
     if (typeof saved.mode === 'string' && Object.hasOwn(FLIGHT_MODES, saved.mode)) {
       settings.mode = saved.mode as ModeId;
     }
@@ -67,16 +74,16 @@ export function loadSettings(): Settings {
 
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, JSON.stringify(settings));
 
-export function loadBest(mode: ModeId): number | null {
-  const value = Number(read(bestKey(mode)));
+export function loadBest(mode: ModeId, vehicle: VehicleId = 'drone'): number | null {
+  const value = Number(read(bestKey(mode, vehicle)));
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 /** Guarda el tiempo si es el mejor. Devuelve true si es un récord. */
-export function saveBest(mode: ModeId, seconds: number): boolean {
-  const best = loadBest(mode);
+export function saveBest(mode: ModeId, seconds: number, vehicle: VehicleId = 'drone'): boolean {
+  const best = loadBest(mode, vehicle);
   if (best !== null && best <= seconds) return false;
-  write(bestKey(mode), String(seconds));
+  write(bestKey(mode, vehicle), String(seconds));
   return true;
 }
 

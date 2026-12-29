@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import {
-  ROAR_SECONDS, SPECIES, dinoPose, swayAngle,
+  ROAR_SECONDS, SPECIES, dinoPose, swayAngle, travelled,
   type DinoHerd, type DinoKind, type Dinosaur, type Section, type SectionName, type SpineNode,
 } from '../sim/dinosaurs';
 import { plain, textured } from './materials';
@@ -154,9 +154,9 @@ class DinoView {
   private readonly wings: THREE.Group[] = [];
   private jaw?: THREE.Group;
   private membrane?: THREE.Material;
-  /** Apertura del paso en radianes y velocidad de las patas en rad/s. */
+  /** Apertura del paso en radianes y avance de las patas en radianes por metro. */
   private stride = 0.3;
-  private pace = 1.9;
+  private pace = 2.1;
 
   constructor(private readonly dino: Dinosaur, private readonly palette: Palette) {
     const { kind, scale } = dino.spec;
@@ -198,7 +198,7 @@ class DinoView {
       pivot.rotation.y = swayAngle(section, dino.spec, clock);
     }
     this.legs.forEach((leg, i) => {
-      leg.rotation.x = (i % 2 ? 1 : -1) * this.stride * Math.sin(clock * this.pace);
+      leg.rotation.x = (i % 2 ? 1 : -1) * this.stride * Math.sin(travelled(dino.spec, clock) * this.pace);
     });
     // Las alas usan el tiempo del juego: siguen aleteando aunque el pterosaurio se detenga.
     this.wings.forEach((wing, i) => {
@@ -304,7 +304,7 @@ class DinoView {
   private buildRaptor(): void {
     const { neck, body, tail } = this.parts;
     this.stride = 0.55;
-    this.pace = 6;
+    this.pace = 3.6;
     addEyes(neck, 0.12, 1.57, -0.9, 0.065);
     const feathers = plain(this.palette.stripe, 0.7);
     const feather = new THREE.SphereGeometry(1, 8, 6);

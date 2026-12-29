@@ -33,7 +33,8 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - La física avanza en pasos fijos de 1/120 s (`FixedStepper`), y los gráficos se interpolan. No uses el tiempo entre cuadros en la física.
 - Medidas en metros, segundos y radianes. `y` es arriba y, con `yaw = 0`, adelante es `-z`. Un `yaw` positivo gira a la izquierda.
 - Si se mueve el drone de golpe, también hay que actualizar `previous`, para que no cuente como cruce de un aro.
-- Los límites de C, N y S salen de los datos publicados del Mini 2. La inercia y la respuesta se ajustaron a mano.
+- `PlaneModel` (`src/sim/planeModel.ts`) hereda de `FlightModel`. En fase `landed` puede estar andando sobre las ruedas. Sus velocidades (`PLANE_LIMITS`) se ajustaron a mano.
+- Los límites de C, N y S del drone salen de los datos publicados del Mini 2. La inercia y la respuesta se ajustaron a mano.
 
 ### Parque y dinosaurios
 
@@ -41,7 +42,8 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - Los caminos rectos de los circuitos deben quedar libres. Las pruebas lo verifican.
 - `SPECIES` (`src/sim/dinosaurs.ts`) define las medidas del cuerpo para los gráficos y los choques. Los detalles, como ojos y garras, están en `src/world/dinosaurs.ts` y pueden necesitar ajustes si cambian esas medidas.
 - `HOUSE_PLANS` (`parkLayout.ts`) define las medidas de cada estilo de casa para los gráficos y los choques. Los detalles están en `houses.ts`. Ninguna casa debe salir de `HOUSE_FOOTPRINT`.
-- Los dinosaurios con el mismo `pack` comparten recorrido y se detienen juntos. Si se detuviera uno solo, los demás lo atravesarían.
+- Los dinosaurios que caminan siguen una `Route` larga y cerrada. Las rutas no se deben cruzar entre sí: cada uno se detiene por su cuenta cerca del drone.
+- Los dinosaurios con el mismo `pack` comparten ruta y se detienen juntos. Si se detuviera uno solo, los demás lo atravesarían.
 - El pasto, las hojas, los pájaros y el viento son solo visuales: no cambian la física ni los choques.
 - Las cápsulas (`type: 'capsule'`) son solo para dinosaurios, y no se puede aterrizar sobre ellas. Se actualizan en el mismo objeto: no las reemplaces en cada paso.
 - Todo movimiento que cambie los choques depende del reloj del dinosaurio (`clock`), que se detiene cerca del drone. El aleteo y la mandíbula son solo visuales.
@@ -63,7 +65,7 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - El juego no hace solicitudes a otros sitios ni envía datos. Los récords y ajustes se guardan en `localStorage`, y debe funcionar aunque el navegador no permita guardar.
 - Peque tiene que ser amable: sin cronómetro ni castigos, y con estrellas al terminar. Los dinosaurios no atacan ni persiguen.
 - Los gráficos y sonidos se generan con código. No agregues logos, modelos ni marcas de DJI.
-- La meta es 60 fps a 1080p en una Intel Iris Xe. Si agregas muchos objetos iguales, usa `InstancedMesh`. No compartas un material entre mallas instanciadas y normales: Three.js vuelve a preparar el shader en cada cuadro.
+- La meta es no bajar de 30 a 45 fps a 1080p en una Intel Iris Xe. Si agregas muchos objetos iguales, usa `InstancedMesh`. No compartas un material entre mallas instanciadas y normales: Three.js vuelve a preparar el shader en cada cuadro.
 - El desenfoque trabaja sobre la pantalla ya dibujada. Guardar la escena con su profundidad costaba entre 5 y 7 ms por cuadro en esa GPU.
 - Los textos, comentarios y nombres de pruebas van en español sencillo; los nombres del código, en inglés.
 

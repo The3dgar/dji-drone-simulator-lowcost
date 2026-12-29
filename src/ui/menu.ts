@@ -1,4 +1,4 @@
-import type { Settings } from '../game/storage';
+import type { Settings, VehicleId } from '../game/storage';
 import { FLIGHT_MODES, type ModeId } from '../sim/flightModes';
 
 export type Screen = 'menu' | 'settings' | 'pause' | 'lost' | 'center' | 'result';
@@ -28,6 +28,10 @@ export class Menu {
     this.root.innerHTML = `
       <section class="panel" data-screen="menu">
         <h1>¡A volar! 🚁</h1>
+        <div class="vehicles" role="group" aria-label="Qué volar">
+          <button data-vehicle="drone"><span>🚁</span> Drone</button>
+          <button data-vehicle="plane"><span>🛩️</span> Avioncito</button>
+        </div>
         <div class="modes" role="group" aria-label="Velocidad">
           ${Object.values(FLIGHT_MODES)
             .map(({ id, icon, name }) => `<button data-mode="${id}"><span>${icon}</span>${name}</button>`)
@@ -48,8 +52,10 @@ export class Menu {
         <p class="safety">El drone real va <strong>apagado y guardado</strong>. Aquí chocar es gratis 😄</p>
         <details>
           <summary>⌨️ Teclado</summary>
-          <p><b>W/S</b> subir y bajar · <b>A/D</b> girar · <b>Flechas</b> mover · <b>Espacio</b> despegar y aterrizar ·
+          <p><b>🚁 Drone:</b> <b>W/S</b> subir y bajar · <b>A/D</b> girar · <b>Flechas</b> mover · <b>Espacio</b> despegar y aterrizar ·
             <b>Q/E</b> inclinar la cámara · <b>V</b> cambiar de cámara · <b>R</b> reiniciar · <b>Esc</b> pausa</p>
+          <p><b>🛩️ Avioncito:</b> <b>W/S</b> acelerar y frenar · <b>A/D</b> o <b>←/→</b> doblar · <b>↓</b> subir la nariz ·
+            <b>↑</b> bajarla · <b>Espacio</b> despegar y aterrizar solo</p>
         </details>
       </section>
 
@@ -117,6 +123,13 @@ export class Menu {
         handlers.onSettings();
       };
     }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-vehicle]')) {
+      button.onclick = () => {
+        this.settings.vehicle = button.dataset.vehicle as VehicleId;
+        this.refresh();
+        handlers.onSettings();
+      };
+    }
     for (const input of this.root.querySelectorAll<HTMLInputElement>('[data-toggle]')) {
       input.onchange = () => {
         this.settings[input.dataset.toggle as Toggle] = input.checked;
@@ -172,6 +185,9 @@ export class Menu {
   private refresh(): void {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-mode]')) {
       button.setAttribute('aria-pressed', String(button.dataset.mode === this.settings.mode));
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-vehicle]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.vehicle === this.settings.vehicle));
     }
     for (const input of this.root.querySelectorAll<HTMLInputElement>('[data-toggle]')) {
       input.checked = this.settings[input.dataset.toggle as Toggle];

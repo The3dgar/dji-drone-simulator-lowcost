@@ -23,11 +23,10 @@ export class Wind {
     if (washTrail.value.distanceTo(position) > 12) washTrail.value.copy(position);
     washTrail.value.lerp(position, 1 - Math.exp(-seconds / TRAIL_TIME));
 
-    const spinning = model.phase !== 'landed' && model.phase !== 'crashed';
     // Sobre un techo, el aire no llega al pasto.
     const blocked = position.y - clearance > 0.6;
     const near = Math.max(0, 1 - position.y / WASH_REACH);
-    const target = spinning && !blocked ? near : 0;
+    const target = model.spinning && !blocked ? near : 0;
     washPower.value += (target - washPower.value) * (1 - Math.exp(-seconds / 0.2));
   }
 }

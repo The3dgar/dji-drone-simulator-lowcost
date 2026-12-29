@@ -69,7 +69,7 @@ export class DroneView {
       yaw,
       crashed ? roll + model.tumble : roll,
     );
-    const spinning = model.phase !== 'landed' && !crashed;
+    const { spinning } = model;
     if (spinning) this.spin += seconds * 38;
     for (const disc of this.discs) disc.visible = spinning;
     this.props.forEach((prop, i) => {

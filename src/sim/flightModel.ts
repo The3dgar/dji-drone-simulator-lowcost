@@ -60,13 +60,13 @@ export class FlightModel {
 
   private tiltAccel: Vec3 = { x: 0, y: 0, z: 0 };
   private yawVelocity = 0;
-  private phaseTime = 0;
+  protected phaseTime = 0;
   private holdTime = 0;
-  private takeoffTarget = 0;
-  private bumpCooldown = 0;
-  private safeTime = 0;
-  private safe = { position: { x: 0, y: 1.5, z: 0 }, yaw: 0 };
-  private events: FlightEvent[] = [];
+  protected takeoffTarget = 0;
+  protected bumpCooldown = 0;
+  protected safeTime = 0;
+  protected safe = { position: { x: 0, y: 1.5, z: 0 }, yaw: 0 };
+  protected events: FlightEvent[] = [];
 
   /** Devuelve los eventos pendientes y vacía la lista. */
   takeEvents(): FlightEvent[] {
@@ -75,6 +75,11 @@ export class FlightModel {
 
   get speed(): number {
     return Math.hypot(this.velocity.x, this.velocity.z);
+  }
+
+  /** Las hélices están girando. */
+  get spinning(): boolean {
+    return this.phase !== 'landed' && this.phase !== 'crashed';
   }
 
   get height(): number {
@@ -258,7 +263,7 @@ export class FlightModel {
     return target;
   }
 
-  private fall(dt: number, { colliders }: FlightContext): void {
+  protected fall(dt: number, { colliders }: FlightContext): void {
     const { position, velocity } = this;
     velocity.y -= GRAVITY * dt;
     this.tumble += Math.min(8, this.speed * 2 + Math.abs(velocity.y)) * dt;
@@ -273,7 +278,7 @@ export class FlightModel {
     }
   }
 
-  private keepInsidePark(): void {
+  protected keepInsidePark(): void {
     for (const axis of ['x', 'z'] as const) {
       if (Math.abs(this.position[axis]) <= PARK_LIMIT) continue;
       this.position[axis] = Math.sign(this.position[axis]) * PARK_LIMIT;
@@ -281,7 +286,7 @@ export class FlightModel {
     }
   }
 
-  private clearance(colliders: readonly Collider[]): number {
+  protected clearance(colliders: readonly Collider[]): number {
     const bottom = this.position.y - DRONE_RADIUS;
     return bottom - surfaceHeight(colliders, this.position.x, this.position.z, bottom + 0.05);
   }
@@ -300,14 +305,14 @@ export class FlightModel {
     this.events.push('takeoff');
   }
 
-  private setPhase(phase: FlightPhase): void {
+  protected setPhase(phase: FlightPhase): void {
     this.phase = phase;
     this.phaseTime = 0;
     this.holdTime = 0;
   }
 
   /** Mueve el drone sin que cuente como recorrido. */
-  private place(position: Vec3, yaw: number): void {
+  protected place(position: Vec3, yaw: number): void {
     this.position = { ...position };
     this.previous = { ...position };
     this.yaw = this.previousYaw = yaw;

@@ -19,6 +19,22 @@ describe('récords y ajustes', () => {
     expect(loadBest('s')).toBeNull();
   });
 
+  it('el avión tiene sus propios récords', () => {
+    saveBest('n', 40);
+    expect(loadBest('n', 'plane')).toBeNull();
+    expect(saveBest('n', 50, 'plane')).toBe(true);
+    expect(loadBest('n')).toBe(40);
+    expect(loadBest('n', 'plane')).toBe(50);
+  });
+
+  it('recuerda el vehículo', () => {
+    expect(loadSettings().vehicle).toBe('drone');
+    saveSettings({ ...loadSettings(), vehicle: 'plane' });
+    expect(loadSettings().vehicle).toBe('plane');
+    localStorage.setItem('drone.settings', '{"vehicle":"barco"}');
+    expect(loadSettings().vehicle).toBe('drone');
+  });
+
   it('guarda los ajustes e ignora los datos dañados', () => {
     saveSettings({ ...loadSettings(), mode: 's', assist: false, dinos: false });
     expect(loadSettings()).toMatchObject({ mode: 's', assist: false, dinos: false });

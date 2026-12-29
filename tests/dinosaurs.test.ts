@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EASY_COURSE, HARD_COURSE } from '../src/game/ringCourse';
 import { surfaceOf, type Collider, type Vec3 } from '../src/sim/collisions';
-import { DINOS, DinoHerd, Dinosaur, dinoPose, type DinoKind } from '../src/sim/dinosaurs';
+import { DINOS, DinoHerd, Dinosaur, dinoPose, dinoZones, type DinoKind } from '../src/sim/dinosaurs';
 import { FLIGHT_MODES } from '../src/sim/flightModes';
 import {
   ASSIST_CEILING, ASSIST_LIMIT, DRONE_RADIUS, FlightModel, NEUTRAL, PARK_LIMIT, STEP, type FlightContext,
@@ -16,9 +16,9 @@ const lerp = (a: Vec3, b: Vec3, t: number): Vec3 => ({
   z: a.z + (b.z - a.z) * t,
 });
 
-/** Recorre 60 segundos, con el drone lejos. Alcanza para una vuelta completa de cada uno. */
+/** Recorre 100 segundos, con el drone lejos. Alcanza para una vuelta completa de cada uno. */
 function everyPose(herd: DinoHerd, check: () => void) {
-  for (let time = 0; time < 60; time += 0.5) {
+  for (let time = 0; time < 100; time += 0.5) {
     herd.step(0.5, FAR);
     check();
   }
@@ -36,7 +36,11 @@ describe('cápsula', () => {
 describe('ubicación', () => {
   it('hay de los tres tipos, y Peque puede acercarse a un T-rex y a cuellos largos', () => {
     const near = (kind: DinoKind) =>
-      DINOS.filter((d) => d.kind === kind && Math.max(Math.abs(d.x), Math.abs(d.z)) < ASSIST_LIMIT);
+      DINOS.filter((d) => {
+        if (d.kind !== kind) return false;
+        const spots = d.route ? dinoZones(d) : [d];
+        return spots.some(({ x, z }) => Math.max(Math.abs(x), Math.abs(z)) < ASSIST_LIMIT - 2);
+      });
     expect(near('trex').length).toBeGreaterThanOrEqual(1);
     expect(near('longneck').length).toBeGreaterThanOrEqual(2);
     expect(DINOS.filter((d) => d.kind === 'pterosaur').length).toBeGreaterThanOrEqual(2);
@@ -99,18 +103,22 @@ describe('ubicación', () => {
 
 describe('movimiento', () => {
   it('los que caminan o vuelan avanzan hacia donde miran', () => {
-    for (const spec of DINOS.filter((d) => d.walk > 0)) {
+    for (const spec of DINOS.filter((d) => d.walk > 0 || d.route)) {
       const from = dinoPose(spec, 10);
       const to = dinoPose(spec, 10.01);
+      const distance = Math.hypot(to.x - from.x, to.z - from.z);
       const forward = -(to.x - from.x) * Math.sin(from.yaw) - (to.z - from.z) * Math.cos(from.yaw);
-      expect(forward / 0.01).toBeCloseTo(spec.speed, 1);
+      // Va derecho hacia adelante, sin patinar de costado.
+      expect(forward / distance).toBeGreaterThan(0.98);
+      expect(distance / 0.01).toBeGreaterThan(spec.speed * 0.4);
+      expect(distance / 0.01).toBeLessThan(spec.speed * 1.8);
     }
   });
 
   it.each(['trex', 'pterosaur'] as const)('%s: se detiene antes de tocar un drone quieto y después sigue', (kind) => {
     const dino = find(kind);
     // Un punto más adelante en su recorrido, a la altura del cuerpo.
-    const ahead = dinoPose(dino.spec, (dino.spec.walk * 1.8) / dino.spec.speed);
+    const ahead = dinoPose(dino.spec, 8 / dino.spec.speed);
     for (const height of kind === 'trex' ? [DRONE_RADIUS, 2.8, 4] : [0]) {
       dino.reset();
       const drone = { x: ahead.x, y: ahead.y + height, z: ahead.z };
@@ -131,11 +139,12 @@ describe('movimiento', () => {
 
   it('la manada de raptors se detiene junta, sin tocarse, y después sigue', () => {
     const herd = new DinoHerd();
-    const pack = herd.dinos.filter((dino) => dino.spec.kind === 'raptor');
-    expect(pack).toHaveLength(3);
-    for (const visited of pack) {
+    const raptors = herd.dinos.filter((dino) => dino.spec.kind === 'raptor');
+    expect(raptors.length).toBeGreaterThanOrEqual(9);
+    for (const visited of raptors) {
+      const pack = raptors.filter((dino) => dino.spec.pack === visited.spec.pack);
       herd.reset();
-      const { x, y, z } = dinoPose(visited.spec, 2.5);
+      const { x, y, z } = dinoPose(visited.spec, 4);
       const drone = { x, y: y + 1, z };
       let gap = Infinity;
       for (let i = 0; i < 12 / STEP; i++) {
@@ -156,6 +165,12 @@ describe('movimiento', () => {
 
       for (let i = 0; i < 2 / STEP; i++) herd.step(STEP, FAR);
       for (const dino of pack) expect(dino.clock).toBeGreaterThan(stopped + 1.5);
+    }
+  });
+
+  it('los recorridos son largos: tardan más de 40 segundos en repetirse', () => {
+    for (const spec of DINOS.filter((d) => d.route)) {
+      expect(spec.route!.length / spec.speed).toBeGreaterThan(40);
     }
   });
 

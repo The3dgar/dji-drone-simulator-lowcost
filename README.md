@@ -4,11 +4,11 @@ Un juego para practicar con el control del DJI Mini 2 (RC-N1) conectado a la PC,
 
 > **El drone real va apagado y guardado.** Solo se conecta el control. Es un proyecto personal, sin relación con DJI.
 
-![El drone volando sobre un parque con árboles, casas y dinosaurios de colores](image.png)
+![El drone volando junto a una manada de velociraptors de colores](image.png)
 
 <p align="center">
-  <img src="image_menu.png" width="42%" alt="Menú de inicio con cuatro velocidades, la opción de mostrar dinosaurios, vuelo libre y circuito de aros">
-  <img src="image_rings.png" width="56%" alt="El drone en el circuito: el siguiente aro es amarillo y los demás son azules">
+  <img src="image_menu.png" width="42%" alt="Menú de inicio para elegir drone o avioncito, con cuatro velocidades, la opción de mostrar dinosaurios, vuelo libre y circuito de aros">
+  <img src="image_rings.png" width="56%" alt="El avioncito despega en el circuito: el siguiente aro es amarillo y los demás son azules">
 </p>
 
 ## Instalar (una sola vez)
@@ -24,13 +24,13 @@ Para instalar necesitas internet; para jugar, no.
 1. Ejecuta `npm run dev` y abre <http://localhost:5173>. Deja la terminal abierta.
 2. Conecta el **USB-C de abajo** del control con un cable de datos y enciéndelo.
 3. Toca **Conectar control** y elige el puerto que diga **VCOM For Protocol**, no «For Debug». Puede que Chrome lo recuerde para la próxima vez.
-4. Elige la velocidad, si quieres **Mostrar dinosaurios**, y **Volar libre** o **Circuito de aros**. Suelta los sticks para empezar.
+4. Elige **Drone** o **Avioncito**, la velocidad, si quieres **Mostrar dinosaurios**, y **Volar libre** o **Circuito de aros**. Suelta los sticks para empezar.
 
 Para jugar en grande, toca **Pantalla completa** en el menú de inicio. Conecta primero el control, porque la lista de puertos puede sacarte de la pantalla completa. Si sales con Esc mientras juegas, el juego se pausa.
 
 Para cerrar el servidor, presiona `Ctrl + C` en la terminal.
 
-### Controles (Mode 2)
+### Controles del drone (Mode 2)
 
 | Acción | Control | Teclado |
 |---|---|---|
@@ -47,6 +47,23 @@ Para cerrar el servidor, presiona `Ctrl + C` en la terminal.
 
 La inclinación se nota en la cámara del drone (V). Si la rueda va al revés, cámbiala en **Para papá**. Los botones del control (C/N/S, Fn y foto) no se usan: la velocidad se elige en el menú.
 
+### Avioncito 🛩️
+
+Es un avión de ala fija del tamaño del drone, con ruedas. Necesita velocidad para volar: si va lento, **anda como un carrito**. Al chocar en C, N o S reaparece volando.
+
+| Acción | Control | Teclado |
+|---|---|---|
+| Acelerar / frenar y marcha atrás | Stick izquierdo, vertical | W / S |
+| Doblar, en el suelo y en el aire | Cualquier stick, horizontal | A / D o ← / → |
+| Subir / bajar la nariz | Stick derecho atrás / adelante | ↓ / ↑ |
+| Despegar o aterrizar solo | — | Espacio |
+
+- **Para despegar:** acelera y, cuando tengas velocidad, sube la nariz. En Peque se levanta solo.
+- **En el aire:** si sueltas todo, sigue volando derecho. Si frenas del todo, baja planeando.
+- **Para aterrizar:** frena cerca del suelo y mantén la nariz derecha, o presiona Espacio.
+- **En el borde del parque** da la vuelta solo. En Peque también esquiva obstáculos.
+- **R** en el suelo lo devuelve a la plataforma. Tiene sus propios récords.
+
 ### Velocidades
 
 | Modo | Velocidad máxima | Para quién |
@@ -56,15 +73,15 @@ La inclinación se nota en la cámara del drone (V). Si la rueda va al revés, c
 | 🚁 N | 10 m/s | Vuelo normal. |
 | 🚀 S | 16 m/s | Para pilotos con práctica. |
 
-En C, N y S, un choque fuerte tira el drone, que vuelve en 2 segundos. El mejor tiempo del circuito se guarda en el navegador, por separado para cada modo.
+En C, N y S, un choque fuerte tira el drone, que vuelve en 2 segundos. El mejor tiempo del circuito se guarda en el navegador, por separado para cada modo. La tabla es del drone; el avioncito vuela a unos 4, 6,5, 9 y 12 m/s sin tocar el acelerador.
 
 ### Dinosaurios 🦖🦕
 
 En el menú de inicio, **Mostrar dinosaurios** los prende o apaga todos juntos. El juego recuerda lo que elegiste.
 
-- **T-rex (2):** caminan en círculos. Si te acercas, rugen suave una vez; para que vuelvan a rugir, hay que alejarse.
+- **T-rex (2):** recorren el norte y el este del parque. Si te acercas, rugen suave una vez; para que vuelvan a rugir, hay que alejarse.
 - **Cuellos largos (3):** mueven el cuello y la cola. Uno está en medio del circuito de Peque.
-- **Velociraptors (3):** trotan en círculo, en manada. Si te acercas a uno, se detienen los tres.
+- **Velociraptors (11):** dos manadas con recorridos largos, una por el oeste y otra por el sur. Aceleran y aflojan por ratos. Si te acercas a uno, se detiene toda su manada.
 - **Pterosaurios (3):** vuelan en círculos, por encima del límite de altura de las ayudas de Peque.
 
 No atacan ni persiguen, y se detienen cuando el drone está cerca (a menos de 2,5 m). Son sólidos: se puede chocar con ellos, pero no aterrizar encima. Los caminos directos entre los aros quedan libres.

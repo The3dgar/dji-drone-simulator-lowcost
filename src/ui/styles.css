@@ -110,10 +110,13 @@ pre {
 .panel .safety { margin: 14px 0; }
 .panel details p { margin-top: 8px; font-size: 0.95rem; }
 
-.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 16px 0; }
+.modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
 .games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
+.vehicles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.vehicles button { padding: 8px; border-color: #b9d3cb; font-size: 1.15rem; }
+.vehicles span { font-size: 1.7rem; vertical-align: middle; }
 .modes button { padding: 10px 6px; border-color: #b9d3cb; }
-.modes button[aria-pressed='true'] { border-color: #e08a00; background: #fff1d6; color: #16302b; }
+.modes button[aria-pressed='true'], .vehicles button[aria-pressed='true'] { border-color: #e08a00; background: #fff1d6; color: #16302b; }
 .modes span, .games span { display: block; line-height: 1.3; }
 .modes span { font-size: 2rem; }
 .games button { padding: 14px; font-size: 1.25rem; border-radius: 18px; }

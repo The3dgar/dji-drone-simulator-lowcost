@@ -5,6 +5,7 @@ import type { Collider } from '../sim/collisions';
 import { DinoHerd } from '../sim/dinosaurs';
 import { FLIGHT_MODES } from '../sim/flightModes';
 import { FixedStepper, FlightModel, STEP, type FlightContext, type FlightEvent } from '../sim/flightModel';
+import { PlaneModel } from '../sim/planeModel';
 import { mountDiagnostics } from '../ui/diagnostics';
 import { Hud, type HudButton, type HudState } from '../ui/hud';
 import { Menu, type MenuAction, type Screen } from '../ui/menu';
@@ -29,7 +30,10 @@ const SCREENS: Record<State, Screen | null> = {
 const CENTER_SECONDS = 0.4;
 
 export class Game {
-  readonly flight = new FlightModel();
+  private readonly drone = new FlightModel();
+  private readonly plane = new PlaneModel();
+  /** Lo que se está volando. Solo cambia al empezar una partida. */
+  flight: FlightModel = this.drone;
   readonly herd = new DinoHerd();
   state: State = 'menu';
   run: RingRun | null = null;
@@ -173,6 +177,7 @@ export class Game {
     const dinos = this.settings.dinos ? this.herd.colliders : [];
     this.colliders = [...PARK_COLLIDERS, ...dinos, ...rings];
     this.scene.rings.show(rings);
+    this.flight = this.settings.vehicle === 'plane' ? this.plane : this.drone;
     this.flight.reset();
     this.alpha = 1;
     this.scene.cameras.gimbal = 0;
@@ -181,12 +186,12 @@ export class Game {
   }
 
   private finishCourse(run: RingRun): void {
-    const { mode } = this.settings;
+    const { mode, vehicle } = this.settings;
     if (mode === 'peque') {
       this.menu.text('result', '¡Pasaste por todos los aros!');
     } else {
-      const record = saveBest(mode, run.time);
-      const best = formatTime(loadBest(mode) ?? run.time);
+      const record = saveBest(mode, run.time, vehicle);
+      const best = formatTime(loadBest(mode, vehicle) ?? run.time);
       const time = formatTime(run.time);
       this.menu.text('result', record ? `⏱️ ${time} · 🏆 ¡Nuevo récord!` : `⏱️ ${time} · 🏆 Mejor: ${best}`);
     }
@@ -274,14 +279,14 @@ export class Game {
   }
 
   private showBest(): void {
-    const { mode } = this.settings;
-    const best = mode === 'peque' ? null : loadBest(mode);
+    const { mode, vehicle } = this.settings;
+    const best = mode === 'peque' ? null : loadBest(mode, vehicle);
     this.menu.text('best', best === null ? '' : `🏆 Mejor tiempo: ${formatTime(best)}`);
   }
 
   private updateMotor(playing: boolean): void {
-    const { phase, speed, velocity } = this.flight;
-    const spinning = playing && phase !== 'landed' && phase !== 'crashed';
+    const { speed, velocity } = this.flight;
+    const spinning = playing && this.flight.spinning;
     const { mode } = this.context();
     const effort = Math.min(1, speed / mode.speed + Math.max(0, velocity.y) / mode.up);
     this.audio.setMotor(spinning ? effort : null);
@@ -322,7 +327,25 @@ export class Game {
     };
   }
 
+  private planeHint(): string {
+    const rc = this.input.source === 'rc';
+    switch (this.flight.phase) {
+      case 'landed':
+        if (this.flight.speed > 1) return rc ? '🛞 Más rápido y stick derecho atrás para volar' : '🛞 Más rápido y ⬇️ para volar';
+        return rc ? '🛞 Stick izquierdo arriba para acelerar' : '🛞 W para acelerar · Espacio para despegar solo';
+      case 'takeoff':
+        return '🛩️ ¡Despegando!';
+      case 'landing':
+        return '🛬 Aterrizando… busca un lugar libre';
+      case 'crashed':
+        return '💥 ¡Uy! Ya vuelve…';
+      case 'flying':
+        return '';
+    }
+  }
+
   private hint(): string {
+    if (this.flight === this.plane) return this.planeHint();
     switch (this.flight.phase) {
       case 'landed':
         return this.input.source === 'rc'

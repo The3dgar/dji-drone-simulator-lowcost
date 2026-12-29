@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { surfaceHeight, type Collider } from '../sim/collisions';
 import type { DinoHerd } from '../sim/dinosaurs';
 import { DRONE_RADIUS, type FlightModel } from '../sim/flightModel';
+import { PlaneModel } from '../sim/planeModel';
 import { SUN_DIRECTION, createAtmosphere } from './atmosphere';
 import { Birds } from './birds';
 import { CameraRig } from './cameras';
@@ -11,6 +12,7 @@ import { Grass } from './grass';
 import { Leaves } from './leaves';
 import { MotionBlur } from './motionBlur';
 import { createPark, RingsView } from './park';
+import { PlaneView } from './plane';
 import { Wind } from './wind';
 
 /** Distancia de la luz al punto que ilumina. */
@@ -23,6 +25,7 @@ export class GameScene {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene = new THREE.Scene();
   private readonly drone = new DroneView();
+  private readonly plane = new PlaneView();
   private readonly dinos: HerdView;
   private readonly sun = new THREE.DirectionalLight(0xfff0d2, 2.9);
   private readonly blob: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
@@ -67,6 +70,7 @@ export class GameScene {
       this.rings.group,
       this.dinos.group,
       this.drone.group,
+      this.plane.group,
       this.blob,
     );
     this.leaves = Leaves.create(this.renderer, this.wind);
@@ -110,8 +114,11 @@ export class GameScene {
     );
     const yaw = THREE.MathUtils.lerp(model.previousYaw, model.yaw, alpha);
 
-    this.drone.update(model, this.position, yaw, seconds);
-    this.drone.group.visible = this.cameras.view === 'chase';
+    const isPlane = model instanceof PlaneModel;
+    const chasing = this.cameras.view === 'chase';
+    (isPlane ? this.plane : this.drone).update(model, this.position, yaw, seconds);
+    this.drone.group.visible = chasing && !isPlane;
+    this.plane.group.visible = chasing && isPlane;
     this.cameras.update(this.position, yaw, wheel, seconds, colliders);
     this.rings.update(nextRing, this.time);
     this.dinos.update(alpha, this.time);
@@ -136,7 +143,7 @@ export class GameScene {
     this.cameras.jumped = false;
     this.renderer.render(this.scene, this.cameras.camera);
     if (this.useBlur) {
-      this.blur.apply(this.cameras.camera, this.drone.group.visible ? this.position : null, seconds);
+      this.blur.apply(this.cameras.camera, chasing ? this.position : null, seconds);
     }
   }
 

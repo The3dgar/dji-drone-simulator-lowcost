@@ -105,6 +105,61 @@ export const SPECIES: Record<DinoKind, Species> = {
   },
 };
 
+/** Recorrido largo y cerrado: una curva suave que pasa por todos los puntos. */
+export class Route {
+  readonly length: number;
+  private readonly points: { x: number; z: number }[] = [];
+  private readonly step: number;
+
+  constructor(corners: readonly (readonly [x: number, z: number])[]) {
+    const fine: { x: number; z: number; at: number }[] = [];
+    const count = corners.length;
+    let length = 0;
+    for (let i = 0; i < count; i++) {
+      const [a, b, c, d] = [-1, 0, 1, 2].map((k) => corners[(i + k + count) % count]!) as [
+        readonly [number, number], readonly [number, number], readonly [number, number], readonly [number, number],
+      ];
+      for (let n = 0; n < 40; n++) {
+        const t = n / 40;
+        const curve = (k: 0 | 1) =>
+          0.5 * (2 * b[k] + (c[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k]) * t * t +
+            (3 * b[k] - a[k] - 3 * c[k] + d[k]) * t ** 3);
+        const point = { x: curve(0), z: curve(1), at: 0 };
+        const last = fine[fine.length - 1];
+        if (last) length += Math.hypot(point.x - last.x, point.z - last.z);
+        point.at = length;
+        fine.push(point);
+      }
+    }
+    const [first, last] = [fine[0]!, fine[fine.length - 1]!];
+    this.length = length + Math.hypot(first.x - last.x, first.z - last.z);
+
+    // Puntos a la misma distancia, para que la velocidad no dependa de la curva.
+    const total = Math.round(this.length * 2);
+    this.step = this.length / total;
+    fine.push({ ...first, at: this.length });
+    let next = 1;
+    for (let i = 0; i < total; i++) {
+      const at = i * this.step;
+      while (fine[next]!.at < at) next++;
+      const [from, to] = [fine[next - 1]!, fine[next]!];
+      const t = (at - from.at) / Math.max(1e-9, to.at - from.at);
+      this.points.push({ x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t });
+    }
+  }
+
+  /** Punto a cierta distancia del inicio. Da la vuelta al llegar al final. */
+  at(distance: number): { x: number; z: number } {
+    const total = this.points.length;
+    const place = (((distance / this.step) % total) + total) % total;
+    const index = Math.floor(place);
+    const from = this.points[index % total]!;
+    const to = this.points[(index + 1) % total]!;
+    const t = place - index;
+    return { x: from.x + (to.x - from.x) * t, z: from.z + (to.z - from.z) * t };
+  }
+}
+
 export interface DinoSpec {
   kind: DinoKind;
   scale: number;
@@ -112,29 +167,60 @@ export interface DinoSpec {
   x: number;
   z: number;
   altitude: number;
-  /** Radio del recorrido circular en metros y velocidad en m/s. */
+  /** Radio del recorrido circular en metros. No se usa si hay `route`. */
   walk: number;
+  /** Velocidad media en m/s. */
   speed: number;
-  /** Ángulo inicial del recorrido. Si está parado, es hacia dónde mira. */
+  /** Ángulo inicial del círculo. Si está parado, es hacia dónde mira. En una ruta, solo desfasa el vaivén. */
   start: number;
+  /** Recorrido cerrado. Los que lo comparten van separados por `behind` (m) y `lane` (m al costado). */
+  route?: Route;
+  behind?: number;
+  lane?: number;
   /** Los de la misma manada se detienen y siguen todos juntos. */
   pack?: string;
 }
 
+/** Por el oeste del parque, alrededor de la casa de ladrillo y junto a la cerca. */
+const WEST_ROUTE = new Route([
+  [-27, 4], [-32, -8], [-33, -22], [-39, -37], [-50, -42], [-54, -24], [-53, -2],
+  [-54, 18], [-46, 33], [-34, 30], [-26, 21], [-21, 13],
+]);
+/** Por el sur, entre los árboles y por detrás del cuello largo rosa. */
+const SOUTH_ROUTE = new Route([
+  [-8, 28], [2, 28.5], [13, 28], [24, 32], [28, 42], [18, 51], [0, 54], [-15, 51], [-20, 43], [-16, 34],
+]);
+/** Por el norte, alrededor de la casa de madera. */
+const NORTH_ROUTE = new Route([
+  [-5, -33], [5, -28], [17, -27], [31, -29], [40, -37], [36, -49], [21, -51], [5, -50], [-9, -47], [-14, -39],
+]);
+const EAST_ROUTE = new Route([[40, 27], [51, 24], [55, 38], [51, 52], [39, 53], [37, 40]]);
+
+const onRoute = (kind: DinoKind, route: Route, spec: Partial<DinoSpec> & { speed: number }): DinoSpec => ({
+  kind, route, scale: 1, ...route.at(0), altitude: 0, walk: 0, start: 0, ...spec,
+});
+
+/** Manada de a dos, con lugar para que ninguno pise la cola del otro. */
+const pack = (name: string, route: Route, count: number, speed: number): DinoSpec[] =>
+  Array.from({ length: count }, (_, i) =>
+    onRoute('raptor', route, {
+      speed, pack: name, start: i * 1.7, scale: 0.92 + ((i * 3) % 5) * 0.05,
+      behind: Math.floor(i / 2) * 5 + (i % 2) * 1.6, lane: i % 2 ? 1.3 : -1.3,
+    }),
+  );
+
 /** Lejos de los caminos de los aros. Los árboles también dejan libres estas zonas. */
 export const DINOS: readonly DinoSpec[] = [
-  { kind: 'trex', scale: 1, x: -3, z: -31, altitude: 0, walk: 4.5, speed: 0.9, start: Math.PI / 2 },
-  { kind: 'trex', scale: 1.15, x: 47, z: 38, altitude: 0, walk: 4.5, speed: 1, start: 0 },
+  onRoute('trex', NORTH_ROUTE, { speed: 1.8 }),
+  onRoute('trex', EAST_ROUTE, { speed: 1.9, scale: 1.15, start: 2 }),
   { kind: 'longneck', scale: 1, x: 10, z: -9, altitude: 0, walk: 0, speed: 0, start: Math.PI / 4 },
   { kind: 'longneck', scale: 0.8, x: 0, z: 22, altitude: 0, walk: 0, speed: 0, start: Math.PI / 2 },
   { kind: 'longneck', scale: 1.35, x: 46, z: -14, altitude: 0, walk: 0, speed: 0, start: Math.PI },
   { kind: 'pterosaur', scale: 1, x: 0, z: -22, altitude: 11, walk: 15, speed: 3.5, start: -2 },
   { kind: 'pterosaur', scale: 1.2, x: 4, z: -14, altitude: 14, walk: 22, speed: 4, start: 1 },
   { kind: 'pterosaur', scale: 0.8, x: -18, z: 12, altitude: 11, walk: 14, speed: 3, start: 3 },
-  ...[0, 1, 2].map((i): DinoSpec => ({
-    kind: 'raptor', scale: 1, x: -26, z: 4, altitude: 0,
-    walk: 4, speed: 1.6, start: (i / 3) * Math.PI * 2, pack: 'raptors',
-  })),
+  ...pack('oeste', WEST_ROUTE, 6, 2.6),
+  ...pack('sur', SOUTH_ROUTE, 5, 2.3),
 ];
 
 /** Distancia (m) al drone a partir de la cual el dinosaurio se detiene. */
@@ -146,25 +232,50 @@ export const ROAR_SECONDS = 1.4;
 
 type Capsule = Extract<Collider, { type: 'capsule' }>;
 
-/** Qué tan lejos de su centro llega un dinosaurio en todo su recorrido. */
-export function dinoReach({ kind, scale, walk }: DinoSpec): number {
+/** Largo del cuerpo desde su centro hasta la punta más lejana. */
+function bodyReach({ kind, scale }: DinoSpec): number {
   const { sections, limbs } = SPECIES[kind];
   const body = sections.flatMap(({ nodes }) => nodes.map(([, z, radius]) => Math.abs(z) + radius));
   const sides = limbs.map(({ to, radius }) => Math.hypot(to.x, to.z) + radius);
-  return Math.hypot(walk, Math.max(...body, ...sides) * scale);
+  return Math.max(...body, ...sides) * scale;
+}
+
+/** Zonas por las que pasa un dinosaurio: ahí no se plantan árboles. */
+export function dinoZones(spec: DinoSpec): { x: number; z: number; radius: number }[] {
+  const { route, lane = 0 } = spec;
+  if (!route) return [{ x: spec.x, z: spec.z, radius: Math.hypot(spec.walk, bodyReach(spec)) + 2.5 }];
+  // En una ruta, el cuerpo va a lo largo: no hace falta dejar libre todo su largo a los costados.
+  const radius = Math.abs(lane) + bodyReach(spec) * 0.45 + 2;
+  return Array.from({ length: Math.ceil(route.length / 2) }, (_, i) => ({ ...route.at(i * 2), radius }));
+}
+
+/** Cuánto avanzó. Acelera y afloja por ratos, sin ir nunca hacia atrás. */
+export function travelled({ speed, route }: DinoSpec, clock: number): number {
+  if (!route) return clock * speed;
+  const wave = (size: number, rate: number) => (size / rate) * (1 - Math.cos(clock * rate));
+  return speed * (clock + wave(0.35, 0.31) + wave(0.2, 0.83));
 }
 
 /** Posición y giro en un momento dado. Con el mismo reloj, siempre da lo mismo. */
 export function dinoPose(spec: DinoSpec, clock: number): Vec3 & { yaw: number } {
-  const { x, z, altitude: y, walk, speed, start } = spec;
+  const { x, z, altitude: y, walk, start, route, behind = 0, lane = 0 } = spec;
+  if (route) {
+    const distance = travelled(spec, clock) - behind;
+    const here = route.at(distance);
+    // Mira hacia un punto un poco más adelante: así gira suave.
+    const back = route.at(distance - 0.8);
+    const ahead = route.at(distance + 0.8);
+    const yaw = Math.atan2(back.x - ahead.x, back.z - ahead.z);
+    return { x: here.x + Math.cos(yaw) * lane, y, z: here.z - Math.sin(yaw) * lane, yaw };
+  }
   if (walk === 0) return { x, y, z, yaw: start };
-  const angle = start + (clock * speed) / walk;
+  const angle = start + travelled(spec, clock) / walk;
   return { x: x + Math.cos(angle) * walk, y, z: z + Math.sin(angle) * walk, yaw: Math.PI - angle };
 }
 
-/** El desfase según `start` evita que todos se muevan a la vez. */
+/** Dos vaivenes mezclados, para que no se note cuándo se repite. El desfase evita que todos se muevan a la vez. */
 export const swayAngle = ({ sway, swaySpeed }: Section, { start }: DinoSpec, clock: number) =>
-  sway * Math.sin(clock * swaySpeed + start);
+  sway * (0.65 * Math.sin(clock * swaySpeed + start) + 0.35 * Math.sin(clock * swaySpeed * 0.37 + start * 2));
 
 export class Dinosaur {
   readonly colliders: Capsule[] = [];
