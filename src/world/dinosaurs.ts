@@ -6,6 +6,7 @@ import {
 import type { DinoHerd } from '../sim/herd';
 import { plain, textured } from './materials';
 import { mergeParts } from './merge';
+import type { MapId } from './worlds';
 
 interface Palette {
   skin: number;
@@ -19,6 +20,7 @@ const PALETTES: Record<DinoKind, Palette[]> = {
     { skin: 0xe07a3f, stripe: 0xa94a2a, belly: 0xffe0ac },
     { skin: 0x9a6fd0, stripe: 0x6a45a0, belly: 0xeadcff },
   ],
+  giganotosaurus: [{ skin: 0x8a3b2c, stripe: 0x33201f, belly: 0xe6c39a }],
   spinosaurus: [{ skin: 0x3f9d6b, stripe: 0xf0703a, belly: 0xf3efc4 }],
   longneck: [
     { skin: 0x4fb3bf, stripe: 0x2f8592, belly: 0xd9f5e5 },
@@ -41,6 +43,13 @@ const PALETTES: Record<DinoKind, Palette[]> = {
 
 /** Los raptors negros, que persiguen. */
 const HUNTER_PALETTE: Palette = { skin: 0x23262e, stripe: 0xd8323c, belly: 0x4a4f5c };
+
+/** Raptors de la montaña: azul oscuro y gris. */
+const SNOW_PALETTES: Palette[] = [
+  { skin: 0x152f61, stripe: 0x9ba4af, belly: 0xb4bbc4 },
+  { skin: 0x1b386d, stripe: 0x87909c, belly: 0xa7afba },
+];
+const SNOW_HUNTER_PALETTE: Palette = { skin: 0x0e2048, stripe: 0x9aa5b3, belly: 0x8e98a6 };
 
 const SIDES = 14;
 const RINGS_PER_NODE = 5;
@@ -186,6 +195,7 @@ class DinoView {
     }
 
     if (kind === 'trex') this.buildTrex();
+    else if (kind === 'giganotosaurus') this.buildGiganotosaurus();
     else if (kind === 'longneck') this.buildLongneck();
     else if (kind === 'raptor') this.buildRaptor();
     else if (kind === 'spinosaurus') this.buildSpinosaurus();
@@ -204,7 +214,7 @@ class DinoView {
     const clock = dino.clockAt(alpha);
     const pose = dino.pose(alpha);
     this.group.position.set(pose.x, pose.y, pose.z);
-    this.group.rotation.y = pose.yaw;
+    this.group.rotation.set(pose.pitch, pose.yaw, 0);
     for (const { section, pivot } of this.sections) {
       pivot.rotation.y = swayAngle(section, dino.spec, clock);
     }
@@ -266,6 +276,48 @@ class DinoView {
         const upper = addMesh(neck, tooth, white, side * (0.38 - i * 0.04), 3.74, -3.4 - i * 0.24);
         upper.rotation.x = Math.PI;
       }
+    }
+  }
+
+  /** El más grande: mandíbula larga con muchos dientes y una cresta baja en el lomo. */
+  private buildGiganotosaurus(): void {
+    const { neck, body, tail } = this.parts;
+    this.stride = 0.34;
+    this.pace = 1.45;
+    addEyes(neck, 0.5, 4.88, -3.45, 0.17);
+    const horn = plain(this.palette.stripe, 0.6);
+    for (const side of [-1, 1]) {
+      // Ceja marcada: lo hace ver serio, sin dar miedo.
+      const brow = addMesh(neck, new THREE.SphereGeometry(1, 12, 8), horn, side * 0.44, 4.98, -3.42);
+      brow.scale.set(0.17, 0.07, 0.3);
+      brow.rotation.set(-0.12, 0, side * -0.6);
+      addMesh(neck, new THREE.SphereGeometry(0.055, 8, 6), black, side * 0.17, 4.5, -5.05);
+      const elbow = new THREE.Vector3(side * 0.82, 2.62, -2.15);
+      addTube(body, this.skin, new THREE.Vector3(side * 0.62, 3.05, -1.75), elbow, 0.16, 0.12);
+      addTube(body, this.skin, elbow, new THREE.Vector3(side * 0.72, 2.5, -2.55), 0.11, 0.08);
+      this.buildLeg(side, 0.85, 2.72, 1.13);
+    }
+    const spike = (parent: THREE.Object3D, y: number, z: number, size: number) => {
+      const plate = addMesh(parent, new THREE.ConeGeometry(0.2, 0.55, 6), horn, 0, y, z);
+      plate.scale.set(size * 0.45, size, size * 1.3);
+      plate.rotation.x = 0.35;
+    };
+    for (const [y, z, size] of [[4.45, -2.3, 0.7], [4.72, -2.75, 0.75]]) spike(neck, y!, z!, size!);
+    for (const [y, z, size] of [[4.18, -1.7, 0.85], [4.13, -1.05, 1], [4.08, -0.4, 1], [4.0, 0.25, 0.95]]) spike(body, y!, z!, size!);
+    for (const [y, z, size] of [[3.85, 1.1, 0.85], [3.72, 1.8, 0.7], [3.64, 2.5, 0.6]]) spike(tail, y!, z!, size!);
+
+    this.jaw = new THREE.Group();
+    this.jaw.position.set(0, 3.93, -3.2);
+    neck.add(this.jaw);
+    const jawNodes: SpineNode[] = [[0, 0.1, 0.32], [-0.05, -0.8, 0.31], [0.02, -1.65, 0.21]];
+    addMesh(this.jaw, spineGeometry(jawNodes, { ...this.palette, stripe: this.palette.skin }), painted);
+    addMesh(this.jaw, new THREE.BoxGeometry(0.38, 0.05, 1.3), mouth, 0, 0.23, -0.85);
+    const tooth = new THREE.ConeGeometry(0.055, 0.2, 6);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 6; i++) {
+        addMesh(neck, tooth, white, side * (0.41 - i * 0.035), 3.95, -3.7 - i * 0.23).rotation.x = Math.PI;
+      }
+      for (let i = 0; i < 4; i++) addMesh(this.jaw, tooth, white, side * (0.25 - i * 0.025), 0.27, -0.75 - i * 0.24);
     }
   }
 
@@ -475,18 +527,23 @@ class DinoView {
   }
 }
 
-/** Todos los dinosaurios del parque. */
+/** Todos los dinosaurios de un mapa. */
 export class HerdView {
   readonly group = new THREE.Group();
   private readonly views: DinoView[];
 
-  constructor(herd: DinoHerd) {
-    const used: Record<DinoKind, number> = { trex: 0, longneck: 0, pterosaur: 0, raptor: 0, ornithocheirus: 0, spinosaurus: 0 };
+  constructor(herd: DinoHerd, map: MapId) {
+    const used = new Map<DinoKind, number>();
     this.views = herd.dinos.map((dino) => {
-      if (herd.hunters.some((hunter) => hunter === dino)) return new DinoView(dino, HUNTER_PALETTE, true);
-      const palettes = PALETTES[dino.spec.kind];
-      const palette = palettes[used[dino.spec.kind]++ % palettes.length]!;
-      return new DinoView(dino, palette);
+      const { kind } = dino.spec;
+      const snowy = map === 'snow';
+      if (kind === 'raptor' && herd.hunters.some((hunter) => hunter === dino)) {
+        return new DinoView(dino, snowy ? SNOW_HUNTER_PALETTE : HUNTER_PALETTE, true);
+      }
+      const palettes = kind === 'raptor' && snowy ? SNOW_PALETTES : PALETTES[kind];
+      const count = used.get(kind) ?? 0;
+      used.set(kind, count + 1);
+      return new DinoView(dino, palettes[count % palettes.length]!);
     });
     this.group.add(...this.views.map((view) => view.group));
   }

@@ -8,7 +8,7 @@ import { FENCES, FENCE_HEIGHT, HOUSES, TREES, TRUNK_RADIUS, seededRandom } from 
 import { WASH_GLSL, type Wind } from './wind';
 
 /** Dibuja muchas copias de una forma en una sola pasada. */
-function instances<T>(
+export function instances<T>(
   geometry: THREE.BufferGeometry,
   material: THREE.Material,
   items: readonly T[],
@@ -174,7 +174,7 @@ function createFences(): THREE.Group {
   return new THREE.Group().add(postMesh, railMesh);
 }
 
-function createPad(): THREE.Group {
+export function createPad(): THREE.Group {
   const pad = new THREE.Group();
   const disc = (radius: number, color: number, y: number) => {
     const mesh = new THREE.Mesh(new THREE.CircleGeometry(radius, 48), plain(color, 0.45));

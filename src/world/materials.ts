@@ -122,6 +122,11 @@ const PATTERNS = {
     const blades = fine(u, v) * 0.5 + medium(u, v) * 0.3 + coarse(u, v) * 0.2;
     return { shade: 0.72 + blades * 0.5, height: blades, rough: 1 };
   },
+  /** Nieve barrida por el viento: casi lisa. */
+  snow: (u, v) => {
+    const drift = coarse(u, v) * 0.5 + medium(u, v * 0.5) * 0.35 + fine(u, v) * 0.15;
+    return { shade: 1.06 + drift * 0.18, height: drift * 0.4, rough: 1 };
+  },
 } satisfies Record<string, Pattern>;
 
 export type PatternName = keyof typeof PATTERNS;
@@ -214,8 +219,8 @@ export const plain = (color: number, roughness = 0.6, metalness = 0) =>
  * Suelo mate: sin reflejos ni relieve. Cubre casi toda la pantalla, y así se dibuja mucho más rápido.
  * `repeat` es cuántas veces entra la textura.
  */
-export function matteGround(color: number, repeat = 1): THREE.MeshLambertMaterial {
-  const map = textureSet('ground').map.clone();
+export function matteGround(color: number, repeat = 1, pattern: PatternName = 'ground'): THREE.MeshLambertMaterial {
+  const map = textureSet(pattern).map.clone();
   map.repeat.setScalar(repeat);
   const material = new THREE.MeshLambertMaterial({ map });
   material.color.set(color).multiplyScalar(MAX_SHADE);

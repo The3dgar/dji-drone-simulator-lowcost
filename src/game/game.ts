@@ -1,6 +1,7 @@
 import { InputManager } from '../input/inputManager';
 import { Keyboard } from '../input/keyboard';
 import type { WebSerialRc } from '../input/webSerialRc';
+import { CarModel } from '../sim/carModel';
 import type { Collider } from '../sim/collisions';
 import { DinoHerd } from '../sim/herd';
 import { FLIGHT_MODES } from '../sim/flightModes';
@@ -9,8 +10,8 @@ import { PlaneModel } from '../sim/planeModel';
 import { mountDiagnostics } from '../ui/diagnostics';
 import { Hud, type HudButton, type HudState } from '../ui/hud';
 import { Menu, type MenuAction, type Screen } from '../ui/menu';
-import { PARK_COLLIDERS } from '../world/parkLayout';
 import { GameScene } from '../world/scene';
+import { WORLDS, type MapId, type World } from '../world/worlds';
 import { GameAudio } from './audio';
 import { Copilot } from './copilot';
 import { courseFor, RingRun } from './ringCourse';
@@ -34,9 +35,13 @@ const CENTER_SECONDS = 0.4;
 export class Game {
   private readonly drone = new FlightModel();
   private readonly plane = new PlaneModel();
-  /** Lo que se está volando. Solo cambia al empezar una partida. */
+  private readonly car = new CarModel();
+  /** Lo que se está manejando. Solo cambia al empezar una partida. */
   flight: FlightModel = this.drone;
-  readonly herd = new DinoHerd(PARK_COLLIDERS);
+  /** Los dinosaurios de cada mapa se crean la primera vez que se elige. */
+  private readonly herds = new Map<MapId, DinoHerd>();
+  world: World = WORLDS.park;
+  herd!: DinoHerd;
   state: State = 'menu';
   run: RingRun | null = null;
 
@@ -51,7 +56,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly menu: Menu;
 
-  private colliders: readonly Collider[] = PARK_COLLIDERS;
+  private colliders: readonly Collider[] = [];
   /** Segundos jugados, y cuándo empezó la última persecución. */
   private now = 0;
   private spottedAt = -Infinity;
@@ -68,7 +73,7 @@ export class Game {
     private readonly diagnostics: HTMLElement,
     private readonly rc: WebSerialRc,
   ) {
-    this.scene = new GameScene(canvas, this.herd);
+    this.scene = new GameScene(canvas);
     this.input = new InputManager(rc, this.keyboard);
     this.hud = new Hud(ui, (button) => this.onHudButton(button));
     this.menu = new Menu(ui, this.settings, {
@@ -144,15 +149,16 @@ export class Game {
       this.watchedAt = this.now;
       const { dinos } = this.settings;
       this.copilot.watch({
-        now: this.now, flight: this.flight, plane: this.flight === this.plane,
+        now: this.now, flight: this.flight, vehicle: this.settings.vehicle,
         dinos: dinos ? this.herd.dinos : [], chaser: dinos ? this.herd.chaser : null,
       });
     }
 
     const { run, flight } = this;
     if (!run) return;
-    // El tiempo empieza con el primer despegue.
-    if (run.time > 0 || flight.phase !== 'landed') run.time += STEP;
+    // El tiempo empieza con el primer despegue o, en el carrito, al arrancar.
+    const started = flight === this.car ? flight.speed > 0.2 : flight.phase !== 'landed';
+    if (run.time > 0 || started) run.time += STEP;
     if (flight.phase === 'crashed' || !run.advance(flight.previous, flight.position)) return;
     if (run.finished) this.finishCourse(run);
     else this.audio.ring();
@@ -196,14 +202,33 @@ export class Game {
     this.setState(this.input.source === 'rc' ? 'center' : 'playing');
   }
 
+  /** Prepara el mapa elegido. Solo cambia desde el menú, nunca durante una partida. */
+  private loadWorld(): void {
+    const world = WORLDS[this.settings.map];
+    if (this.herd && world === this.world) return;
+    this.world = world;
+    this.herd = this.herds.get(world.id) ?? new DinoHerd(world.colliders, world);
+    this.herds.set(world.id, this.herd);
+    this.herd.reset();
+    this.colliders = world.colliders;
+    this.run = null;
+    this.scene.rings.show([]);
+    this.scene.setWorld(world, this.herd);
+    for (const vehicle of [this.drone, this.plane, this.car]) {
+      vehicle.ground = world.ground;
+      vehicle.reset();
+    }
+    this.car.slide = world.slide;
+  }
+
   private startGame(withRings: boolean): void {
-    const rings = withRings ? courseFor(this.settings.mode) : [];
+    const rings = withRings ? courseFor(this.settings.mode, this.world.courses, this.settings.vehicle === 'car') : [];
     this.run = withRings ? new RingRun(rings) : null;
     this.herd.reset();
     const dinos = this.settings.dinos ? this.herd.colliders : [];
-    this.colliders = [...PARK_COLLIDERS, ...dinos, ...rings];
+    this.colliders = [...this.world.colliders, ...dinos, ...rings];
     this.scene.rings.show(rings);
-    this.flight = this.settings.vehicle === 'plane' ? this.plane : this.drone;
+    this.flight = this.chosen();
     this.flight.reset();
     this.copilot.reset(this.now);
     this.alpha = 1;
@@ -212,13 +237,18 @@ export class Game {
     this.play();
   }
 
+  private chosen(): FlightModel {
+    const { vehicle } = this.settings;
+    return vehicle === 'car' ? this.car : vehicle === 'plane' ? this.plane : this.drone;
+  }
+
   private finishCourse(run: RingRun): void {
-    const { mode, vehicle } = this.settings;
+    const { mode, vehicle, map } = this.settings;
     if (mode === 'peque') {
-      this.menu.text('result', '¡Pasaste por todos los aros!');
+      this.menu.text('result', vehicle === 'car' ? '¡Pasaste por todos los arcos!' : '¡Pasaste por todos los aros!');
     } else {
-      const record = saveBest(mode, run.time, vehicle);
-      const best = formatTime(loadBest(mode, vehicle) ?? run.time);
+      const record = saveBest(mode, run.time, vehicle, map);
+      const best = formatTime(loadBest(mode, vehicle, map) ?? run.time);
       const time = formatTime(run.time);
       this.menu.text('result', record ? `⏱️ ${time} · 🏆 ¡Nuevo récord!` : `⏱️ ${time} · 🏆 Mejor: ${best}`);
     }
@@ -233,6 +263,7 @@ export class Game {
     if (event === 'bump') this.audio.bump();
     else if (event === 'crash') this.audio.crash();
     else if (event === 'stall') this.audio.stall();
+    else if (event === 'horn') this.audio.horn();
     else if (event === 'respawn') this.scene.cameras.snap(this.flight.yaw);
   }
 
@@ -302,6 +333,15 @@ export class Game {
 
   private applySettings(): void {
     saveSettings(this.settings);
+    if (this.state === 'menu') {
+      this.loadWorld();
+      // Detrás del menú se ve lo que se eligió.
+      if (this.flight !== this.chosen()) {
+        this.flight = this.chosen();
+        this.flight.reset();
+        this.scene.cameras.snap(0);
+      }
+    }
     this.audio.setMuted(this.settings.muted);
     this.voice.setEnabled(this.settings.voice && !this.settings.muted);
     this.scene.setQuality(this.settings.lowQuality, this.settings.motionBlur);
@@ -310,12 +350,17 @@ export class Game {
   }
 
   private showBest(): void {
-    const { mode, vehicle } = this.settings;
-    const best = mode === 'peque' ? null : loadBest(mode, vehicle);
+    const { mode, vehicle, map } = this.settings;
+    const best = mode === 'peque' ? null : loadBest(mode, vehicle, map);
     this.menu.text('best', best === null ? '' : `🏆 Mejor tiempo: ${formatTime(best)}`);
   }
 
   private updateMotor(playing: boolean): void {
+    if (!this.settings.motor) return this.audio.setMotor(null);
+    if (this.flight === this.car) {
+      const { engine, speed } = this.car;
+      return this.audio.setMotor(playing ? Math.min(1, engine * 0.4 + speed / 16) : null, 62);
+    }
     const { speed, velocity } = this.flight;
     const spinning = playing && this.flight.spinning;
     const { mode } = this.context();
@@ -345,7 +390,8 @@ export class Game {
         time: settings.mode === 'peque' ? null : run.time,
         bearing: Math.atan2(right, ahead),
         distance: Math.hypot(dx, rise, dz),
-        rise,
+        // El carrito no puede subir ni bajar: solo le sirve la dirección.
+        rise: flight === this.car ? 0 : rise,
       };
     }
     return {
@@ -361,7 +407,8 @@ export class Game {
   private chaseHint(): string {
     if (!this.settings.dinos || this.now - this.spottedAt >= 3) return '';
     const { chaser } = this.herd;
-    if (chaser === 'raptor') return '🦖 ¡El raptor negro te vio! ¡Escapa!';
+    if (chaser === 'giant') return '🦖 ¡El giganotosaurio te persigue! ¡Escapa!';
+    if (chaser === 'raptor') return '🦖 ¡El raptor te vio! ¡Escapa!';
     return chaser === 'sky' ? '🦅 ¡El gigante volador te persigue! ¡Escapa!' : '';
   }
 
@@ -380,11 +427,20 @@ export class Game {
       case 'flying':
         if (this.plane.stalled) return rc ? '😵 ¡En pérdida! Suelta el stick derecho y acelera' : '😵 ¡En pérdida! Suelta ⬇️ y acelera con W';
         if (this.plane.tooSlow) return '⚠️ ¡Muy lento! Baja la nariz o acelera';
-        return this.plane.turningBack ? '↩️ Borde del parque: dobla solo' : '';
+        return this.plane.turningBack ? '↩️ Borde del mapa: dobla solo' : '';
     }
   }
 
+  private carHint(): string {
+    // Solo hace falta al principio.
+    if (this.car.speed > 1 || this.car.airborne || this.car.engine > 0.3) return '';
+    return this.input.source === 'rc'
+      ? '🚙 Cualquier stick: arriba acelera, abajo retrocede'
+      : '🚙 ⬆️ acelerar · ⬇️ frenar y retroceder · ⬅️ ➡️ doblar';
+  }
+
   private hint(): string {
+    if (this.flight === this.car) return this.carHint();
     if (this.flight === this.plane) return this.planeHint();
     switch (this.flight.phase) {
       case 'landed':

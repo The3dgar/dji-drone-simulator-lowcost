@@ -1,8 +1,8 @@
-import { surfaceOf, type Collider, type Vec3 } from './collisions';
+import { FLAT, surfaceOf, type Collider, type Ground, type Vec3 } from './collisions';
 
 /** Movimiento y choques de los dinosaurios. No depende de los gráficos. */
 
-export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor' | 'ornithocheirus' | 'spinosaurus';
+export type DinoKind = 'trex' | 'longneck' | 'pterosaur' | 'raptor' | 'ornithocheirus' | 'spinosaurus' | 'giganotosaurus';
 export type SectionName = 'body' | 'neck' | 'tail';
 
 /** Punto de la columna: altura, posición (negativa hacia adelante) y grosor. */
@@ -85,6 +85,26 @@ export const SPECIES: Record<DinoKind, Species> = {
       },
     ],
     limbs: [{ from: { x: 0.2, y: 0, z: -0.2 }, to: { x: 2.1, y: 0, z: -0.2 }, radius: 0.2 }],
+  },
+  /** El más grande de los que comen carne: cabeza larga y lomo con cresta. */
+  giganotosaurus: {
+    sections: [
+      {
+        name: 'body', sway: 0, swaySpeed: 0,
+        nodes: [[3, 1.1, 0.72], [3.05, 0.3, 0.95], [3.1, -0.9, 1], [3.4, -1.9, 0.8]],
+      },
+      {
+        name: 'neck', sway: 0.13, swaySpeed: 0.7,
+        nodes: [
+          [3.4, -1.8, 0.76], [3.95, -2.6, 0.58], [4.4, -3.2, 0.68], [4.36, -4.1, 0.55], [4.24, -5, 0.36],
+        ],
+      },
+      {
+        name: 'tail', sway: 0.17, swaySpeed: 0.9,
+        nodes: [[3, 0.9, 0.78], [3.05, 2.1, 0.58], [3.2, 3.4, 0.38], [3.4, 4.7, 0.2], [3.5, 5.7, 0.07]],
+      },
+    ],
+    limbs: [{ from: { x: 0.85, y: 2.6, z: 0 }, to: { x: 0.85, y: 0.45, z: 0 }, radius: 0.44 }],
   },
   /** Más chico que un cuello largo, con hocico de cocodrilo y una vela en el lomo. */
   spinosaurus: {
@@ -242,7 +262,7 @@ const onRoute = (kind: DinoKind, route: Route, spec: Partial<DinoSpec> & { speed
 });
 
 /** Manada de a dos, con lugar para que ninguno pise la cola del otro. */
-const pack = (name: string, route: Route, count: number, speed: number): DinoSpec[] =>
+export const pack = (name: string, route: Route, count: number, speed: number): DinoSpec[] =>
   Array.from({ length: count }, (_, i) =>
     onRoute('raptor', route, {
       speed, pack: name, start: i * 1.7, scale: 0.92 + ((i * 3) % 5) * 0.05,
@@ -298,7 +318,8 @@ export function travelled({ speed, route }: DinoSpec, clock: number): number {
   return speed * (clock + wave(0.35, 0.31) + wave(0.2, 0.83));
 }
 
-export type Pose = Vec3 & { yaw: number };
+/** `pitch` es la inclinación por la pendiente: positiva si el suelo sube hacia adelante. */
+export type Pose = Vec3 & { yaw: number; pitch: number };
 
 /** Posición y giro en un momento dado. Con el mismo reloj, siempre da lo mismo. */
 export function dinoPose(spec: DinoSpec, clock: number): Pose {
@@ -310,11 +331,11 @@ export function dinoPose(spec: DinoSpec, clock: number): Pose {
     const back = route.at(distance - 0.8);
     const ahead = route.at(distance + 0.8);
     const yaw = Math.atan2(back.x - ahead.x, back.z - ahead.z);
-    return { x: here.x + Math.cos(yaw) * lane, y, z: here.z - Math.sin(yaw) * lane, yaw };
+    return { x: here.x + Math.cos(yaw) * lane, y, z: here.z - Math.sin(yaw) * lane, yaw, pitch: 0 };
   }
-  if (walk === 0) return { x, y, z, yaw: start };
+  if (walk === 0) return { x, y, z, yaw: start, pitch: 0 };
   const angle = start + travelled(spec, clock) / walk;
-  return { x: x + Math.cos(angle) * walk, y, z: z + Math.sin(angle) * walk, yaw: Math.PI - angle };
+  return { x: x + Math.cos(angle) * walk, y, z: z + Math.sin(angle) * walk, yaw: Math.PI - angle, pitch: 0 };
 }
 
 /** Dos vaivenes mezclados, para que no se note cuándo se repite. El desfase evita que todos se muevan a la vez. */
@@ -332,7 +353,7 @@ export class Dinosaur {
   private pace = 1;
   private canRoar = true;
 
-  constructor(readonly spec: DinoSpec) {
+  constructor(readonly spec: DinoSpec, protected readonly ground: Ground = FLAT) {
     const { sections, limbs } = SPECIES[spec.kind];
     const origin = () => ({ x: 0, y: 0, z: 0 });
     const add = (radius: number) =>
@@ -357,7 +378,17 @@ export class Dinosaur {
 
   /** Posición para dibujar: `alpha` va del paso anterior (0) al actual (1). */
   pose(alpha = 1): Pose {
-    return dinoPose(this.spec, this.clockAt(alpha));
+    return this.onGround(dinoPose(this.spec, this.clockAt(alpha)));
+  }
+
+  /** Lo apoya en el suelo del mapa, inclinado según la pendiente. A los que vuelan no los cambia. */
+  protected onGround(pose: Pose): Pose {
+    if (this.ground === FLAT || this.spec.altitude > 0) return pose;
+    const { x, z, yaw } = pose;
+    const reach = SPECIES[this.spec.kind].sections[0]!.nodes[0]![0] * this.spec.scale;
+    const [sin, cos] = [Math.sin(yaw) * reach, Math.cos(yaw) * reach];
+    const pitch = Math.atan((this.ground(x - sin, z - cos) - this.ground(x + sin, z + cos)) / (reach * 2));
+    return { x, y: this.ground(x, z), z, yaw, pitch };
   }
 
   /** Metros recorridos: mueven las patas. */
@@ -401,9 +432,12 @@ export class Dinosaur {
     const pose = this.pose();
     const sin = Math.sin(pose.yaw);
     const cos = Math.cos(pose.yaw);
+    const [up, level] = [Math.sin(pose.pitch), Math.cos(pose.pitch)];
     let next = 0;
 
-    const place = (target: Vec3, x: number, y: number, z: number) => {
+    const place = (target: Vec3, x: number, localY: number, localZ: number) => {
+      const y = localY * level - localZ * up;
+      const z = localY * up + localZ * level;
       target.x = pose.x + (x * cos + z * sin) * spec.scale;
       target.y = pose.y + y * spec.scale;
       target.z = pose.z + (z * cos - x * sin) * spec.scale;

@@ -1,5 +1,5 @@
 import { Dinosaur, SPECIES, type DinoSpec, type Pose } from './dinosaurs';
-import type { Vec3 } from './collisions';
+import { FLAT, type Ground, type Vec3 } from './collisions';
 
 /** Uno da vueltas por encima de todo el parque, y el otro, más bajo, por el sureste. */
 export const SKY_HUNTERS: readonly DinoSpec[] = [
@@ -31,7 +31,7 @@ const angleTo = (from: number, to: number) => Math.atan2(Math.sin(to - from), Ma
 /** Ornitoqueiro gigante: persigue al que le pasa cerca. */
 export class SkyHunter extends Dinosaur {
   chasing = false;
-  private place: Pose = { x: 0, y: 0, z: 0, yaw: 0 };
+  private place: Pose = { x: 0, y: 0, z: 0, yaw: 0, pitch: 0 };
   private before: Pose = { ...this.place };
   private speed = 0;
   private hidden = 0;
@@ -39,8 +39,8 @@ export class SkyHunter extends Dinosaur {
   private readonly tall: () => { x: number; z: number; radius: number; top: number }[];
 
   /** `flock` son todos los gigantes, en orden: si se cruzan, el que está después pasa por arriba. */
-  constructor(spec: DinoSpec, others: readonly Dinosaur[], private readonly flock: () => readonly SkyHunter[]) {
-    super(spec);
+  constructor(spec: DinoSpec, others: readonly Dinosaur[], private readonly flock: () => readonly SkyHunter[], ground: Ground = FLAT) {
+    super(spec, ground);
     // Los otros voladores y las cabezas de los cuellos largos.
     const high = others.filter(({ spec }) => spec.kind === 'pterosaur' || spec.kind === 'longneck');
     this.tall = () => high.map((dino) => {
@@ -54,7 +54,7 @@ export class SkyHunter extends Dinosaur {
 
   override reset(): void {
     const { x, z, altitude, walk, start } = this.spec;
-    this.place = { x: x + Math.cos(start) * walk, y: altitude, z: z + Math.sin(start) * walk, yaw: Math.PI - start };
+    this.place = { x: x + Math.cos(start) * walk, y: altitude, z: z + Math.sin(start) * walk, yaw: Math.PI - start, pitch: 0 };
     this.before = { ...this.place };
     this.chasing = false;
     this.speed = this.spec.speed;
@@ -64,12 +64,12 @@ export class SkyHunter extends Dinosaur {
 
   override pose(alpha = 1): Pose {
     // La clase base la usa antes de que existan los campos de esta.
-    if (!this.place) return { x: this.spec.x, y: this.spec.altitude, z: this.spec.z, yaw: 0 };
+    if (!this.place) return { x: this.spec.x, y: this.spec.altitude, z: this.spec.z, yaw: 0, pitch: 0 };
     const { before, place } = this;
     const mix = (a: number, b: number) => a + (b - a) * alpha;
     return {
       x: mix(before.x, place.x), y: mix(before.y, place.y), z: mix(before.z, place.z),
-      yaw: before.yaw + angleTo(before.yaw, place.yaw) * alpha,
+      yaw: before.yaw + angleTo(before.yaw, place.yaw) * alpha, pitch: 0,
     };
   }
 
@@ -81,8 +81,9 @@ export class SkyHunter extends Dinosaur {
     this.clock += dt;
 
     const away = Math.hypot(drone.x - place.x, drone.y - place.y, drone.z - place.z);
-    this.hidden = drone.y < HIDE_HEIGHT ? this.hidden + dt : 0;
-    const spotted = chase && !this.chasing && away < SKY_NOTICE && drone.y >= HIDE_HEIGHT;
+    const low = drone.y - this.ground(drone.x, drone.z) < HIDE_HEIGHT;
+    this.hidden = low ? this.hidden + dt : 0;
+    const spotted = chase && !this.chasing && away < SKY_NOTICE && !low;
     if (spotted) this.chasing = true;
     else if (!chase || away > LOSE_DISTANCE || this.hidden > HIDE_SECONDS) this.chasing = false;
 
@@ -128,7 +129,7 @@ export class SkyHunter extends Dinosaur {
 
   /** La altura mínima en un lugar. Sube de a poco al acercarse a algo alto. */
   private floorAt(x: number, z: number): number {
-    let floor = SKY_FLOOR;
+    let floor = SKY_FLOOR + this.ground(x, z);
     for (const { x: tx, z: tz, radius, top } of this.tall()) {
       const near = clamp(1 - (Math.hypot(tx - x, tz - z) - radius) / 10, 0, 1);
       floor = Math.max(floor, SKY_FLOOR + (top - SKY_FLOOR) * near);

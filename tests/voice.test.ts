@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Copilot, type Chaser } from '../src/game/copilot';
 import { PHRASES, clipName, type Cue } from '../src/game/phrases';
+import type { VehicleId } from '../src/game/storage';
 import { Voice, pickVoice } from '../src/game/voice';
 import { DINOS, Dinosaur } from '../src/sim/dinosaurs';
 import { FlightModel } from '../src/sim/flightModel';
@@ -93,8 +94,8 @@ describe('copiloto', () => {
     const copilot = new Copilot((cue) => said.push(cue) > 0);
     const flight = new FlightModel();
     const trex = new Dinosaur(DINOS[0]!);
-    const look = (now: number, chaser: Chaser = null, plane = false) =>
-      copilot.watch({ now, flight, plane, dinos: [trex], chaser });
+    const look = (now: number, chaser: Chaser = null, vehicle: VehicleId = 'drone') =>
+      copilot.watch({ now, flight, vehicle, dinos: [trex], chaser });
     return { said, copilot, flight, trex, look };
   };
 
@@ -108,6 +109,17 @@ describe('copiloto', () => {
     look(6, 'raptor');
     look(7);
     expect(said).toEqual(['spotted', 'chased', 'escaped']);
+  });
+
+  it('en el carrito y con el gigante no pide subir', () => {
+    const { said, flight, look } = setup();
+    flight.velocity = { x: 3, y: 0, z: 0 };
+    look(0, 'raptor', 'car');
+    look(5, 'raptor', 'car');
+    look(6, 'giant');
+    look(11, 'giant');
+    expect(said).toEqual(['spotted', 'chasedGround', 'spottedGiant', 'chasedGround']);
+    expect(PHRASES.chasedGround.join()).not.toMatch(/elévate|baja/i);
   });
 
   it('grita una vez por visita al pasar cerca de un dinosaurio grande', () => {
@@ -128,8 +140,9 @@ describe('copiloto', () => {
     const { said, copilot, flight, look } = setup();
     look(0);
     look(7);
-    look(7, null, true);
-    expect(said.splice(0)).toEqual(['idleDrone', 'idlePlane']);
+    look(7, null, 'plane');
+    look(7, null, 'car');
+    expect(said.splice(0)).toEqual(['idleDrone', 'idlePlane', 'idleCar']);
     copilot.reset(10);
     flight.phase = 'flying';
     flight.velocity = { x: 3, y: 0, z: 0 };

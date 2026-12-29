@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Simulador de drone en el navegador, pensado para un niño de 4 a 6 años y su familia. Se juega con un control DJI RC-N1 (Web Serial) o con teclado. Las instrucciones de uso están en [README.md](README.md).
+Simulador de drone, avioncito y carrito en el navegador, pensado para un niño de 4 a 6 años y su familia. Se juega con un control DJI RC-N1 (Web Serial) o con teclado. Las instrucciones de uso están en [README.md](README.md).
 
 ## Comandos
 
@@ -30,7 +30,7 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 
 - `src/input`: `duml.ts` (protocolo, sin APIs del navegador), `webSerialRc.ts` (conexión) e `inputManager.ts` (elige entre control y teclado).
 - `src/sim`: vuelo, choques y movimiento de los dinosaurios. **No debe importar Three.js ni usar el DOM**, para poder probarlo en Node.
-- `src/world`: gráficos y cámaras. `parkLayout.ts` es la excepción: solo tiene datos y choques, sin Three.js. `materials.ts` crea las texturas, `atmosphere.ts` el cielo y la bruma, y `wind.ts` el aire que mueve `grass.ts`, `leaves.ts` y las copas.
+- `src/world`: gráficos y cámaras. `parkLayout.ts`, `snowLayout.ts` y `worlds.ts` son la excepción: solo tienen datos y choques, sin Three.js. `materials.ts` crea las texturas, `atmosphere.ts` el cielo y la bruma, y `wind.ts` el aire que mueve `grass.ts`, `leaves.ts` y las copas.
 - `src/game`: reglas del juego, circuitos, sonido y guardado.
 - `src/ui`: menú, datos en pantalla y diagnóstico del control.
 
@@ -40,8 +40,18 @@ Vite + TypeScript + Three.js, sin framework ni backend. `Game` (`src/game/game.t
 - Medidas en metros, segundos y radianes. `y` es arriba y, con `yaw = 0`, adelante es `-z`. Un `yaw` positivo gira a la izquierda.
 - Si se mueve el drone de golpe, también hay que actualizar `previous`, para que no cuente como cruce de un aro.
 - `PlaneModel` (`src/sim/planeModel.ts`) hereda de `FlightModel`. En fase `landed` puede estar andando sobre las ruedas. Sus velocidades (`PLANE_LIMITS`) se ajustaron a mano. Subir le quita velocidad y, si va muy lento, entra en pérdida (`stalled`), salvo en Peque y en las maniobras automáticas.
+- `CarModel` (`src/sim/carModel.ts`) también hereda de `FlightModel`, pero siempre está en fase `landed`. No se rompe. Su máximo es 12 m/s, a pedido: no lo subas. En C tiene que ser más rápido que los que persiguen por el suelo.
 - `surfaces` guarda cómo están el elevador, los alerones y el timón. Es para los gráficos: no cambia el vuelo.
 - Los límites de C, N y S del drone salen de los datos publicados del Mini 2. La inercia y la respuesta se ajustaron a mano.
+
+### Mapas
+
+- `WORLDS` (`src/world/worlds.ts`) reúne lo que cambia entre mapas: suelo, choques, circuitos y animales. Los gráficos se arman la primera vez que se elige el mapa.
+- El suelo es una función `Ground` (altura en `x, z`), nunca negativa. En la montaña es `snowGround`, y va también como choque `terrain`. Se calcula miles de veces por segundo: tiene que ser barata.
+- `height` se mide desde el suelo, y `position.y`, desde cero. No los confundas.
+- La salida, la cabaña y el lago son planos (`PLAINS`), y todo lo que está dentro del límite se puede subir con el carrito.
+- El giganotosaurio es un `Hunter` con otras medidas (`GIANT`). Tiene su propio `GroundMap`, así que necesita lugares amplios. No entra en bosques, montañas ni en la ruta de la manada.
+- En los bucles sobre todos los choques, descarta primero con `isFar`.
 
 ### Parque y dinosaurios
 

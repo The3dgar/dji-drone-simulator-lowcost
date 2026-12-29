@@ -7,7 +7,7 @@ Un juego para practicar con el control del DJI Mini 2 (RC-N1) conectado a la PC,
 ![El drone volando junto a una manada de velociraptors de colores](image.png)
 
 <p align="center">
-  <img src="image_menu.png" width="42%" alt="Menú de inicio para elegir drone o avioncito, con cuatro velocidades, la opción de mostrar dinosaurios, vuelo libre y circuito de aros">
+  <img src="image_menu.png" width="42%" alt="Menú de inicio para elegir drone, avioncito o carrito, y parque o montaña nevada, con cuatro velocidades, la opción de mostrar dinosaurios, paseo libre y circuito de aros">
   <img src="image_rings.png" width="56%" alt="El avioncito despega en el circuito: el siguiente aro es amarillo y los demás son azules">
 </p>
 
@@ -24,7 +24,7 @@ Para instalar necesitas internet; para jugar, no.
 1. Ejecuta `npm run dev` y abre <http://localhost:5173>. Deja la terminal abierta.
 2. Conecta el **USB-C de abajo** del control con un cable de datos y enciéndelo.
 3. Toca **Conectar control** y elige el puerto que diga **VCOM For Protocol**, no «For Debug». Puede que Chrome lo recuerde para la próxima vez.
-4. Elige **Drone** o **Avioncito**, la velocidad, si quieres **Mostrar dinosaurios**, y **Volar libre** o **Circuito de aros**. Suelta los sticks para empezar.
+4. Elige **Drone**, **Avioncito** o **Carrito**, el mapa (**Parque** o **Montaña nevada**), la velocidad, si quieres **Mostrar dinosaurios**, y **Paseo libre** o **Circuito de aros**. Suelta los sticks para empezar.
 
 Para jugar en grande, toca **Pantalla completa** en el menú de inicio. Conecta primero el control, porque la lista de puertos puede sacarte de la pantalla completa. Si sales con Esc mientras juegas, el juego se pausa.
 
@@ -70,6 +70,23 @@ Es un avión de ala fija del tamaño del drone, con ruedas. Necesita velocidad p
 - **En el borde del parque** dobla solo, lo justo para no salirse. En Peque también esquiva obstáculos.
 - **R** en el suelo lo devuelve a la plataforma. Tiene sus propios récords.
 
+### Carrito 🚙
+
+Anda por el suelo, salta si pasa rápido por una loma y nunca se rompe.
+
+| Acción | Control | Teclado |
+|---|---|---|
+| Acelerar | Cualquier stick, arriba | ↑ o W |
+| Frenar y marcha atrás | Cualquier stick, abajo | ↓ o S |
+| Doblar | Cualquier stick, horizontal | ← / → o A / D |
+| Bocina | — | Espacio |
+| Volver a la salida | Botón 🔄 en pantalla | R |
+
+- Llega a 4 m/s en Peque, 7 en C, 9,5 en N y 12 en S.
+- El circuito tiene arcos en el suelo en vez de aros en el aire. El tiempo empieza al arrancar.
+- En Peque frena cerca de las cosas y no sale de la zona del centro.
+- Con el control real todavía no lo probamos.
+
 ### Velocidades
 
 | Modo | Velocidad máxima | Para quién |
@@ -79,9 +96,19 @@ Es un avión de ala fija del tamaño del drone, con ruedas. Necesita velocidad p
 | 🚁 N | 10 m/s | Vuelo normal. |
 | 🚀 S | 16 m/s | Para pilotos con práctica. |
 
-En C, N y S, un choque fuerte tira el drone, que vuelve en 2 segundos. El mejor tiempo del circuito se guarda en el navegador, por separado para cada modo. La tabla es del drone; el avioncito vuela a unos 4, 6,5, 9 y 12 m/s sin tocar el acelerador.
+En C, N y S, un choque fuerte tira el drone, que vuelve en 2 segundos. El mejor tiempo del circuito se guarda en el navegador, por separado para cada modo, vehículo y mapa. La tabla es del drone; el avioncito vuela a unos 4, 6,5, 9 y 12 m/s sin tocar el acelerador.
 
-### Dinosaurios 🦖🦕
+### Montaña nevada 🏔️
+
+Un mapa con montañas que se pueden subir volando o con el carrito, bosques de pinos, una cabaña, un muñeco de nieve y un lago congelado donde el carrito derrapa.
+
+- **Giganotosaurio (1):** el más grande, de unos 14 m de largo. Pasea alrededor del lago. En C, N y S, si te ve, ruge y te persigue sin tocarte: se queda a unos 8 m. Va a 5 m/s. Para perderlo, aléjate, métete en un bosque o sube una montaña: ahí no entra.
+- **Raptors azul oscuro y gris (8):** una manada de seis da vueltas por el oeste, y una pareja con colmillos, entre las dos montañas, te persigue si te ve.
+- **Voladores:** dos pterosaurios y un ornitoqueiro gigante que persigue.
+
+En Peque nadie persigue.
+
+### Dinosaurios del parque 🦖🦕
 
 En el menú de inicio, **Mostrar dinosaurios** los prende o apaga todos juntos. El juego recuerda lo que elegiste.
 
@@ -106,6 +133,10 @@ Una voz avisa y anima: «¡Despegando!», «¡Elévate!», «¡Corre del raptor!
 3. Ejecuta `npm run voces`. Los audios quedan en `src/voz` y desde ahí el juego los usa sin internet. Si cambias una frase, ejecútalo de nuevo.
 
 Sin grabaciones, usa solo voces en español instaladas en la compu, para no enviar nada a internet. Si no hay ninguna, el juego sigue sin voz. En Windows se agregan en **Configuración → Hora e idioma → Voz**; después, reinicia Chrome.
+
+### Ruido del motor 🔈
+
+Para jugar sin el ruido del motor, apágalo en **Para papá → Ruido del motor**. También se puede cambiar en la pausa. La voz, los dinosaurios y los demás sonidos siguen; para apagar todo, usa 🔊.
 
 ### El parque 🏡🐦
 

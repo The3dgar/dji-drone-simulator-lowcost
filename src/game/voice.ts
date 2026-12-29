@@ -7,9 +7,9 @@ const CLIPS = new Map(
 );
 
 /** Estas interrumpen lo que se esté diciendo. */
-const URGENT: ReadonlySet<Cue> = new Set<Cue>(['takeoff', 'stall', 'crash', 'spotted', 'spottedSky', 'finish']);
+const URGENT: ReadonlySet<Cue> = new Set<Cue>(['takeoff', 'stall', 'crash', 'spotted', 'spottedGiant', 'spottedSky', 'finish']);
 /** Segundos antes de volver a decir algo del mismo tipo. */
-const REST: Partial<Record<Cue, number>> = { idleDrone: 20, idlePlane: 20, low: 15, chased: 6, chasedSky: 6, bigDino: 8, stall: 4 };
+const REST: Partial<Record<Cue, number>> = { idleDrone: 20, idlePlane: 20, idleCar: 20, low: 15, chased: 6, chasedGround: 6, chasedSky: 6, bigDino: 8, stall: 4 };
 
 /** Español de América primero y, si no hay, cualquier otro. */
 const ACCENTS = ['es-CL', 'es-MX', 'es-419', 'es-US', 'es-AR', 'es-CO', 'es-ES'];

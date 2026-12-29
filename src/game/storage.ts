@@ -1,13 +1,19 @@
 import { FLIGHT_MODES, type ModeId } from '../sim/flightModes';
 
-export type VehicleId = 'drone' | 'plane';
+export type VehicleId = 'drone' | 'plane' | 'car';
+const VEHICLES: readonly VehicleId[] = ['drone', 'plane', 'car'];
+export type MapId = 'park' | 'snow';
+const MAPS: readonly MapId[] = ['park', 'snow'];
 
 export interface Settings {
+  map: MapId;
   vehicle: VehicleId;
   mode: ModeId;
   dinos: boolean;
   assist: boolean;
   muted: boolean;
+  /** Ruido del motor. Lo demás sigue sonando. */
+  motor: boolean;
   voice: boolean;
   lowQuality: boolean;
   motionBlur: boolean;
@@ -16,11 +22,13 @@ export interface Settings {
 }
 
 const DEFAULTS: Settings = {
+  map: 'park',
   vehicle: 'drone',
   mode: 'peque',
   dinos: true,
   assist: true,
   muted: false,
+  motor: true,
   voice: true,
   lowQuality: false,
   motionBlur: true,
@@ -29,9 +37,9 @@ const DEFAULTS: Settings = {
 };
 
 const SETTINGS_KEY = 'drone.settings';
-/** Los récords del drone conservan su nombre de siempre. */
-const bestKey = (mode: ModeId, vehicle: VehicleId) =>
-  vehicle === 'drone' ? `drone.best.${mode}` : `drone.best.${vehicle}.${mode}`;
+/** Los récords del parque y del drone conservan su nombre de siempre. */
+const bestKey = (mode: ModeId, vehicle: VehicleId, map: MapId) =>
+  ['drone.best', map === 'park' ? '' : map, vehicle === 'drone' ? '' : vehicle, mode].filter(Boolean).join('.');
 
 /** Si el navegador bloquea el almacenamiento, el juego sigue sin guardar. */
 function read(key: string): string | null {
@@ -60,11 +68,12 @@ export function loadSettings(): Settings {
   const settings = defaults();
   try {
     const saved = JSON.parse(read(SETTINGS_KEY) ?? '{}') as Partial<Record<keyof Settings, unknown>>;
-    for (const key of ['dinos', 'assist', 'muted', 'voice', 'lowQuality', 'motionBlur', 'invertWheel', 'showFps'] as const) {
+    for (const key of ['dinos', 'assist', 'muted', 'motor', 'voice', 'lowQuality', 'motionBlur', 'invertWheel', 'showFps'] as const) {
       const value = saved[key];
       if (typeof value === 'boolean') settings[key] = value;
     }
-    if (saved.vehicle === 'drone' || saved.vehicle === 'plane') settings.vehicle = saved.vehicle;
+    settings.vehicle = VEHICLES.find((id) => id === saved.vehicle) ?? settings.vehicle;
+    settings.map = MAPS.find((id) => id === saved.map) ?? settings.map;
     if (typeof saved.mode === 'string' && Object.hasOwn(FLIGHT_MODES, saved.mode)) {
       settings.mode = saved.mode as ModeId;
     }
@@ -76,16 +85,16 @@ export function loadSettings(): Settings {
 
 export const saveSettings = (settings: Settings) => write(SETTINGS_KEY, JSON.stringify(settings));
 
-export function loadBest(mode: ModeId, vehicle: VehicleId = 'drone'): number | null {
-  const value = Number(read(bestKey(mode, vehicle)));
+export function loadBest(mode: ModeId, vehicle: VehicleId = 'drone', map: MapId = 'park'): number | null {
+  const value = Number(read(bestKey(mode, vehicle, map)));
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 
 /** Guarda el tiempo si es el mejor. Devuelve true si es un récord. */
-export function saveBest(mode: ModeId, seconds: number, vehicle: VehicleId = 'drone'): boolean {
-  const best = loadBest(mode, vehicle);
+export function saveBest(mode: ModeId, seconds: number, vehicle: VehicleId = 'drone', map: MapId = 'park'): boolean {
+  const best = loadBest(mode, vehicle, map);
   if (best !== null && best <= seconds) return false;
-  write(bestKey(mode, vehicle), String(seconds));
+  write(bestKey(mode, vehicle, map), String(seconds));
   return true;
 }
 

@@ -1,4 +1,4 @@
-import type { Settings, VehicleId } from '../game/storage';
+import type { MapId, Settings, VehicleId } from '../game/storage';
 import { FLIGHT_MODES, type ModeId } from '../sim/flightModes';
 
 export type Screen = 'menu' | 'settings' | 'pause' | 'lost' | 'center' | 'result';
@@ -6,10 +6,11 @@ export type MenuAction =
   | 'free' | 'course' | 'fullscreen' | 'connect' | 'diagnostics' | 'settings' | 'back'
   | 'resume' | 'restart' | 'menu' | 'keyboard';
 
-type Toggle = 'dinos' | 'assist' | 'voice' | 'invertWheel' | 'lowQuality' | 'motionBlur' | 'showFps';
+type Toggle = 'dinos' | 'assist' | 'motor' | 'voice' | 'invertWheel' | 'lowQuality' | 'motionBlur' | 'showFps';
 
 const TOGGLES: [key: Toggle, label: string][] = [
   ['assist', 'Ayudas del modo Peque (frenar cerca de las cosas, límite de altura y de zona)'],
+  ['motor', 'Ruido del motor (drone, avioncito y carrito)'],
   ['voice', 'Voz que avisa y anima (usa una voz en español instalada en la compu)'],
   ['invertWheel', 'Invertir la rueda de la cámara'],
   ['motionBlur', 'Desenfoque al moverse rápido (con gráficos livianos no se usa)'],
@@ -28,10 +29,15 @@ export class Menu {
     this.root.className = 'overlay';
     this.root.innerHTML = `
       <section class="panel" data-screen="menu">
-        <h1>¡A volar! 🚁</h1>
-        <div class="vehicles" role="group" aria-label="Qué volar">
+        <h1>¡A jugar! 🚁</h1>
+        <div class="vehicles" role="group" aria-label="Qué manejar">
           <button data-vehicle="drone"><span>🚁</span> Drone</button>
           <button data-vehicle="plane"><span>🛩️</span> Avioncito</button>
+          <button data-vehicle="car"><span>🚙</span> Carrito</button>
+        </div>
+        <div class="vehicles maps" role="group" aria-label="Dónde jugar">
+          <button data-map="park"><span>🌳</span> Parque</button>
+          <button data-map="snow"><span>🏔️</span> Montaña nevada</button>
         </div>
         <div class="modes" role="group" aria-label="Velocidad">
           ${Object.values(FLIGHT_MODES)
@@ -40,7 +46,7 @@ export class Menu {
         </div>
         <label class="dinos"><input type="checkbox" data-toggle="dinos" /> 🦖 Mostrar dinosaurios 🦕</label>
         <div class="games">
-          <button class="primary" data-action="free"><span>🌳</span>Volar libre</button>
+          <button class="primary" data-action="free"><span>🧭</span>Paseo libre</button>
           <button class="primary" data-action="course"><span>⭕</span>Circuito de aros</button>
         </div>
         <p data-text="best"></p>
@@ -57,6 +63,8 @@ export class Menu {
             <b>Q/E</b> inclinar la cámara · <b>V</b> cambiar de cámara · <b>R</b> reiniciar · <b>Esc</b> pausa</p>
           <p><b>🛩️ Avioncito:</b> <b>W/S</b> acelerar y frenar · <b>A/D</b> o <b>←/→</b> doblar · <b>↓</b> subir la nariz ·
             <b>↑</b> bajarla · <b>Espacio</b> despegar y aterrizar solo</p>
+          <p><b>🚙 Carrito:</b> <b>↑</b> acelerar · <b>↓</b> frenar y marcha atrás · <b>←/→</b> doblar · <b>Espacio</b> bocina ·
+            <b>R</b> volver a la salida</p>
         </details>
       </section>
 
@@ -85,7 +93,7 @@ export class Menu {
 
       <section class="panel" data-screen="lost">
         <h1>🔌 Se cortó el control</h1>
-        <p>El drone te espera quieto. Revisa el cable.</p>
+        <p>El juego está en pausa. Revisa el cable.</p>
         <p class="status" data-text="rc" role="status"></p>
         <div class="stack">
           <button class="primary" data-action="connect">🎮 Reconectar</button>
@@ -127,6 +135,13 @@ export class Menu {
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-vehicle]')) {
       button.onclick = () => {
         this.settings.vehicle = button.dataset.vehicle as VehicleId;
+        this.refresh();
+        handlers.onSettings();
+      };
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-map]')) {
+      button.onclick = () => {
+        this.settings.map = button.dataset.map as MapId;
         this.refresh();
         handlers.onSettings();
       };
@@ -189,6 +204,9 @@ export class Menu {
     }
     for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-vehicle]')) {
       button.setAttribute('aria-pressed', String(button.dataset.vehicle === this.settings.vehicle));
+    }
+    for (const button of this.root.querySelectorAll<HTMLButtonElement>('[data-map]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.map === this.settings.map));
     }
     for (const input of this.root.querySelectorAll<HTMLInputElement>('[data-toggle]')) {
       input.checked = this.settings[input.dataset.toggle as Toggle];

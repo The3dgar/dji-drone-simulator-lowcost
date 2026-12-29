@@ -1,4 +1,4 @@
-import type { Collider } from './collisions';
+import { FLAT, slopeAt, type Collider, type Ground } from './collisions';
 import { PARK_LIMIT } from './flightModel';
 
 type Point = { x: number; z: number };
@@ -13,8 +13,11 @@ export class GroundMap {
   private readonly steps = new Uint16Array(TOTAL);
   private readonly queue = new Int32Array(TOTAL);
 
-  /** `radius` es el espacio que ocupa y `height`, su altura: lo que queda más arriba no estorba. */
-  constructor(obstacles: readonly Collider[], radius: number, height: number) {
+  /**
+   * `radius` es el espacio que ocupa y `height`, su altura: lo que queda más arriba no estorba.
+   * Tampoco pasa por donde el suelo sube más de `steepest` metros por metro.
+   */
+  constructor(obstacles: readonly Collider[], radius: number, height: number, ground: Ground = FLAT, steepest = 1) {
     const block = (minX: number, maxX: number, minZ: number, maxZ: number, distance: (p: Point) => number) => {
       for (let z = Math.floor(minZ - radius); z <= maxZ + radius; z++) {
         for (let x = Math.floor(minX - radius); x <= maxX + radius; x++) {
@@ -24,10 +27,10 @@ export class GroundMap {
       }
     };
     for (const c of obstacles) {
-      if (c.type === 'cylinder' && c.bottom < height) {
+      if (c.type === 'cylinder' && c.bottom - ground(c.x, c.z) < height) {
         block(c.x - c.radius, c.x + c.radius, c.z - c.radius, c.z + c.radius,
           (p) => Math.hypot(p.x - c.x, p.z - c.z) - c.radius);
-      } else if (c.type === 'box' && c.min.y < height) {
+      } else if (c.type === 'box' && c.min.y - ground((c.min.x + c.max.x) / 2, (c.min.z + c.max.z) / 2) < height) {
         block(c.min.x, c.max.x, c.min.z, c.max.z, (p) =>
           Math.hypot(p.x - Math.max(c.min.x, Math.min(c.max.x, p.x)), p.z - Math.max(c.min.z, Math.min(c.max.z, p.z))));
       }
@@ -35,6 +38,10 @@ export class GroundMap {
     for (let cell = 0; cell < TOTAL; cell++) {
       const { x, z } = this.center(cell);
       if (Math.max(Math.abs(x), Math.abs(z)) > PARK_LIMIT - radius) this.blocked[cell] = 1;
+      else if (ground !== FLAT) {
+        const slope = slopeAt(ground, x, z, 1);
+        if (Math.hypot(slope.x, slope.z) > steepest) this.blocked[cell] = 1;
+      }
     }
   }
 

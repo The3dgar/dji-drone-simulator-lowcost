@@ -112,7 +112,8 @@ pre {
 
 .modes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
 .games { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 12px; }
-.vehicles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 16px; }
+.vehicles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 16px; }
+.vehicles.maps { grid-template-columns: 1fr 1fr; margin-top: 10px; }
 .vehicles button { padding: 8px; border-color: #b9d3cb; font-size: 1.15rem; }
 .vehicles span { font-size: 1.7rem; vertical-align: middle; }
 .modes button { padding: 10px 6px; border-color: #b9d3cb; }

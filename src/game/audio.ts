@@ -43,13 +43,21 @@ export class GameAudio {
     if (this.context) this.master?.gain.setTargetAtTime(muted ? 0 : 1, this.context.currentTime, 0.02);
   }
 
-  /** `effort` va de 0 a 1. Con null, las hélices están apagadas. */
-  setMotor(effort: number | null): void {
+  /** `effort` va de 0 a 1. Con null, el motor está apagado. `pitch` es el tono más grave, en Hz. */
+  setMotor(effort: number | null, pitch = 130): void {
     if (!this.context || !this.motor) return;
     const now = this.context.currentTime;
-    this.motor.gain.gain.setTargetAtTime(effort === null ? 0 : 0.035 + effort * 0.03, now, 0.08);
+    this.motor.gain.gain.setTargetAtTime(effort === null ? 0 : 0.016 + effort * 0.014, now, 0.08);
     for (const oscillator of this.motor.oscillators) {
-      oscillator.frequency.setTargetAtTime(130 + (effort ?? 0) * 90, now, 0.1);
+      oscillator.frequency.setTargetAtTime(pitch * (1 + (effort ?? 0) * 0.7), now, 0.1);
+    }
+  }
+
+  /** Bocina del carrito: «pi-piii». */
+  horn(): void {
+    for (const [delay, length] of [[0, 0.1], [0.15, 0.3]] as const) {
+      this.tone(440, delay, length, 'square', 0.07);
+      this.tone(554, delay, length, 'square', 0.07);
     }
   }
 

@@ -1,11 +1,13 @@
 import * as THREE from 'three';
-import { surfaceHeight, type Collider } from '../sim/collisions';
+import { slopeAt, surfaceHeight, type Collider } from '../sim/collisions';
+import { CarModel } from '../sim/carModel';
 import type { DinoHerd } from '../sim/herd';
 import { DRONE_RADIUS, type FlightModel } from '../sim/flightModel';
 import { PlaneModel } from '../sim/planeModel';
 import { SUN_DIRECTION, createAtmosphere } from './atmosphere';
 import { Birds } from './birds';
 import { CameraRig } from './cameras';
+import { CarView } from './car';
 import { HerdView } from './dinosaurs';
 import { DroneView } from './drone';
 import { Grass } from './grass';
@@ -13,10 +15,24 @@ import { Leaves } from './leaves';
 import { MotionBlur } from './motionBlur';
 import { createPark, RingsView } from './park';
 import { PlaneView } from './plane';
+import { Snowfall, createSnow } from './snow';
 import { Wind } from './wind';
+import { WORLDS, type MapId, type World } from './worlds';
 
 /** Distancia de la luz al punto que ilumina. */
-const SUN_OFFSET = SUN_DIRECTION.clone().multiplyScalar(31);
+const SUN_OFFSET = SUN_DIRECTION.clone().multiplyScalar(45);
+/** Luz que rebota en el suelo de cada mapa, y fuerza del sol: la nieve ya es muy clara. */
+const LIGHTS: Record<MapId, { bounce: number; sky: number; sun: number }> = {
+  park: { bounce: 0x8a9a5b, sky: 1.15, sun: 2.9 },
+  snow: { bounce: 0xc4cedb, sky: 1.05, sun: 2.8 },
+};
+const FORWARD = new THREE.Vector3(0, 0, 1);
+
+/** Los gráficos de un mapa. Se arman la primera vez que se elige. */
+interface WorldView {
+  group: THREE.Group;
+  dinos: HerdView;
+}
 
 export class GameScene {
   readonly cameras = new CameraRig();
@@ -26,7 +42,11 @@ export class GameScene {
   private readonly scene = new THREE.Scene();
   private readonly drone = new DroneView();
   private readonly plane = new PlaneView();
-  private readonly dinos: HerdView;
+  private readonly car = new CarView();
+  private readonly views = new Map<MapId, WorldView>();
+  private world: World = WORLDS.park;
+  private dinosVisible = true;
+  private readonly sky = new THREE.HemisphereLight(0xfff8ec, 0x8a9a5b, 1.15);
   private readonly sun = new THREE.DirectionalLight(0xfff0d2, 2.9);
   private readonly blob: THREE.Mesh<THREE.CircleGeometry, THREE.MeshBasicMaterial>;
   private readonly position = new THREE.Vector3();
@@ -34,12 +54,15 @@ export class GameScene {
   private readonly grass = new Grass(this.wind);
   private readonly birds = new Birds(this.wind);
   private readonly leaves: Leaves | null;
+  private readonly snowfall = new Snowfall();
+  /** Lo que solo existe en el parque: pasto, hojas y pájaros. */
+  private readonly meadow = new THREE.Group();
+  private readonly normal = new THREE.Vector3();
   private readonly blur: MotionBlur;
   private useBlur = false;
   private time = 0;
 
-  constructor(canvas: HTMLCanvasElement, herd: DinoHerd) {
-    this.dinos = new HerdView(herd);
+  constructor(canvas: HTMLCanvasElement) {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.shadowMap.enabled = true;
     this.renderer.toneMapping = THREE.NeutralToneMapping;
@@ -58,34 +81,59 @@ export class GameScene {
       new THREE.CircleGeometry(1, 28),
       new THREE.MeshBasicMaterial({ color: 0x0b2018, transparent: true, depthWrite: false }),
     );
-    this.blob.rotation.x = -Math.PI / 2;
 
+    this.meadow.add(this.grass.mesh, this.birds.mesh);
     this.scene.add(
-      new THREE.HemisphereLight(0xfff8ec, 0x8a9a5b, 1.15),
+      this.sky,
       this.sun,
       this.sun.target,
-      createPark(this.wind),
-      this.grass.mesh,
-      this.birds.mesh,
+      this.meadow,
+      this.snowfall.mesh,
       this.rings.group,
-      this.dinos.group,
       this.drone.group,
       this.plane.group,
+      this.car.group,
       this.blob,
     );
     this.leaves = Leaves.create(this.renderer, this.wind);
-    if (this.leaves) this.scene.add(this.leaves.mesh);
+    if (this.leaves) this.meadow.add(this.leaves.mesh);
     this.blur = new MotionBlur(this.renderer);
     addEventListener('resize', () => this.resize());
     this.resize();
-    // Prepara los shaders en el menú, para que no haya tirones al despegar.
-    this.renderer.compile(this.scene, this.cameras.camera);
+  }
+
+  /** Cambia de mapa. La primera vez lo arma, así que tarda un poco. */
+  setWorld(world: World, herd: DinoHerd): void {
+    this.world = world;
+    let view = this.views.get(world.id);
+    const isNew = !view;
+    if (!view) {
+      view = {
+        group: world.id === 'snow' ? createSnow() : createPark(this.wind),
+        dinos: new HerdView(herd, world.id),
+      };
+      this.views.set(world.id, view);
+      this.scene.add(view.group, view.dinos.group);
+    }
+    for (const [id, { group }] of this.views) group.visible = id === world.id;
+    this.showDinos(this.dinosVisible);
+    this.meadow.visible = world.id === 'park';
+    this.snowfall.mesh.visible = world.id === 'snow';
+    const { bounce, sky, sun } = LIGHTS[world.id];
+    this.sky.groundColor.set(bounce);
+    this.sky.intensity = sky;
+    this.sun.intensity = sun;
+    this.cameras.ground = world.ground;
+    this.cameras.jumped = true;
+    // Prepara los shaders en el menú, para que no haya tirones al empezar.
+    if (isNew) this.renderer.compile(this.scene, this.cameras.camera);
   }
 
   setQuality(low: boolean, motionBlur: boolean): void {
     this.useBlur = motionBlur && !low;
     this.grass.setLowQuality(low);
     this.birds.setLowQuality(low);
+    this.snowfall.setLowQuality(low);
     if (this.leaves) this.leaves.mesh.visible = !low;
     this.renderer.setPixelRatio(low ? 1 : Math.min(devicePixelRatio, 1.5));
     this.sun.castShadow = !low;
@@ -93,7 +141,8 @@ export class GameScene {
   }
 
   showDinos(visible: boolean): void {
-    this.dinos.group.visible = visible;
+    this.dinosVisible = visible;
+    for (const [id, { dinos }] of this.views) dinos.group.visible = visible && id === this.world.id;
   }
 
   /** `alpha` es la parte del siguiente paso de física que ya pasó. */
@@ -114,30 +163,37 @@ export class GameScene {
     );
     const yaw = THREE.MathUtils.lerp(model.previousYaw, model.yaw, alpha);
 
-    const isPlane = model instanceof PlaneModel;
+    const isCar = model instanceof CarModel;
+    const vehicle = isCar ? this.car : model instanceof PlaneModel ? this.plane : this.drone;
     const chasing = this.cameras.view === 'chase';
-    (isPlane ? this.plane : this.drone).update(model, this.position, yaw, seconds);
-    this.drone.group.visible = chasing && !isPlane;
-    this.plane.group.visible = chasing && isPlane;
-    this.cameras.update(this.position, yaw, wheel, seconds, colliders);
+    vehicle.update(model, this.position, yaw, seconds);
+    for (const { group } of [this.drone, this.plane, this.car]) group.visible = chasing && group === vehicle.group;
+    this.cameras.update(this.position, yaw, wheel, seconds, colliders, isCar ? model.tilt.pitch : null);
     this.rings.update(nextRing, this.time);
-    this.dinos.update(alpha, this.time);
+    this.views.get(this.world.id)?.dinos.update(alpha, this.time);
 
     // Sombra redonda justo debajo: muestra dónde está el drone y qué tan alto va.
     const bottom = this.position.y - DRONE_RADIUS;
     const floor = surfaceHeight(colliders, this.position.x, this.position.z, bottom + 0.05);
     this.blob.position.set(this.position.x, floor + 0.06, this.position.z);
+    const { ground } = this.world;
+    const slope = floor > ground(this.position.x, this.position.z) + 0.01
+      ? { x: 0, z: 0 } : slopeAt(ground, this.position.x, this.position.z);
+    this.blob.quaternion.setFromUnitVectors(FORWARD, this.normal.set(-slope.x, 1, -slope.z).normalize());
     this.blob.scale.setScalar(0.35 + Math.min(0.5, (bottom - floor) * 0.05));
     this.blob.material.opacity = Math.max(0.22, 0.5 - (bottom - floor) * 0.03);
 
     // La luz sigue al drone, pero se mueve de a 2 m para que no tiemblen las sombras.
     const snap = (value: number) => Math.round(value / 2) * 2;
-    this.sun.target.position.set(snap(this.position.x), 0, snap(this.position.z));
+    const [sunX, sunZ] = [snap(this.position.x), snap(this.position.z)];
+    this.sun.target.position.set(sunX, snap(ground(sunX, sunZ)), sunZ);
     this.sun.position.copy(this.sun.target.position).add(SUN_OFFSET);
 
     this.wind.update(model, this.position, bottom - floor, this.time, seconds);
-    this.grass.update(this.cameras.camera);
-    this.leaves?.update(this.position, seconds);
+    if (this.meadow.visible) {
+      this.grass.update(this.cameras.camera);
+      this.leaves?.update(this.position, seconds);
+    } else this.snowfall.update(this.time, this.renderer.domElement.height);
 
     if (this.cameras.jumped) this.blur.reset();
     this.cameras.jumped = false;

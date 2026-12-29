@@ -27,6 +27,31 @@ describe('récords y ajustes', () => {
     expect(loadBest('n', 'plane')).toBe(50);
   });
 
+  it('cada mapa tiene sus propios récords, y los del parque no cambian de nombre', () => {
+    localStorage.setItem('drone.best.n', '40');
+    localStorage.setItem('drone.best.plane.n', '50');
+    expect(loadBest('n')).toBe(40);
+    expect(loadBest('n', 'plane')).toBe(50);
+    expect(saveBest('n', 60, 'car', 'snow')).toBe(true);
+    expect(loadBest('n', 'car', 'snow')).toBe(60);
+    expect(loadBest('n', 'car')).toBeNull();
+    expect(loadBest('n', 'drone', 'snow')).toBeNull();
+  });
+
+  it('recuerda el mapa y el carrito', () => {
+    expect(loadSettings().map).toBe('park');
+    saveSettings({ ...loadSettings(), map: 'snow', vehicle: 'car' });
+    expect(loadSettings()).toMatchObject({ map: 'snow', vehicle: 'car' });
+    localStorage.setItem('drone.settings', '{"map":"luna"}');
+    expect(loadSettings().map).toBe('park');
+  });
+
+  it('recuerda si el ruido del motor está apagado', () => {
+    expect(loadSettings().motor).toBe(true);
+    saveSettings({ ...loadSettings(), motor: false });
+    expect(loadSettings()).toMatchObject({ motor: false, muted: false });
+  });
+
   it('recuerda el vehículo', () => {
     expect(loadSettings().vehicle).toBe('drone');
     saveSettings({ ...loadSettings(), vehicle: 'plane' });

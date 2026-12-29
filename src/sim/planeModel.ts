@@ -1,7 +1,7 @@
-import { addScaled, resolveCollisions, surfaceHeight, surfaceOf, type Collider } from './collisions';
+import { addScaled, resolveCollisions, slopeAt, surfaceHeight, surfaceOf, type Collider } from './collisions';
 import type { ModeId } from './flightModes';
 import {
-  ASSIST_CEILING, ASSIST_LIMIT, CEILING, CRASH_SPEED, DRONE_RADIUS, FlightModel, PARK_LIMIT,
+  ASSIST_LIMIT, CRASH_SPEED, DRONE_RADIUS, FlightModel, PARK_LIMIT,
   type FlightContext, type FlightInput,
 } from './flightModel';
 
@@ -89,7 +89,15 @@ export class PlaneModel extends FlightModel {
   override get tilt(): { pitch: number; roll: number } {
     // Tiembla un poco para avisar que le falta velocidad.
     const shake = this.slow ? Math.sin(this.phaseTime * 55) * 0.025 : 0;
-    return { pitch: this.pitch, roll: -this.bank + shake };
+    const flying = { pitch: this.pitch, roll: -this.bank + shake };
+    if (!this.onWheels) return flying;
+    // Sobre las ruedas se acomoda a la pendiente.
+    const slope = slopeAt(this.ground, this.position.x, this.position.z);
+    const [sin, cos] = [Math.sin(this.yaw), Math.cos(this.yaw)];
+    return {
+      pitch: flying.pitch + Math.atan(-slope.x * sin - slope.z * cos),
+      roll: flying.roll + Math.atan(slope.x * cos - slope.z * sin),
+    };
   }
 
   /** Las alas dejaron de sostenerlo: cae hasta recuperar velocidad. */
@@ -239,7 +247,7 @@ export class PlaneModel extends FlightModel {
       const missing = clamp(1.25 - this.forwardSpeed / lift, 0, 0.4);
       pitch -= missing * 0.9 * (1 - Math.abs(input.forward));
     }
-    const room = (assist ? ASSIST_CEILING : CEILING) - this.position.y;
+    const room = this.headroom(assist);
     pitch = Math.min(pitch, clamp(room * 0.25, -0.25, maxPitch));
     // Peque no se clava contra el suelo.
     if (assist && !landing) pitch = Math.max(pitch, -Math.max(0, this.height - 0.6) * 0.3);
@@ -334,12 +342,14 @@ export class PlaneModel extends FlightModel {
     for (const time of [0.4, 1]) {
       const probe = { x: x + fx * reach * time, y, z: z + fz * reach * time };
       for (const collider of colliders) {
-        if (collider.type === 'ring') continue;
+        const land = collider.type === 'terrain';
+        if (collider.type === 'ring' || (land && this.phase !== 'flying')) continue;
         const { distance, normal } = surfaceOf(collider, probe);
         const urgency = 1 - (distance - DRONE_RADIUS) / 1.5;
         if (urgency <= 0) continue;
         const right = normal.x * Math.cos(this.yaw) - normal.z * Math.sin(this.yaw);
-        result.bank += (right < 0 ? -1 : 1) * Math.min(1, urgency);
+        // Sobre un suelo parejo alcanza con subir.
+        if (!land || Math.abs(right) > 0.2) result.bank += (right < 0 ? -1 : 1) * Math.min(1, urgency);
         if (normal.y > 0.4) result.pitch += 0.4 * Math.min(1, urgency);
       }
     }
@@ -369,7 +379,11 @@ export class PlaneModel extends FlightModel {
     let wall = false;
     resolveCollisions(position, velocity, DRONE_RADIUS, colliders, 0.3, (speed, normal, collider) => {
       // Tocar un techo plano con las ruedas no es un choque: es el piso.
-      if (collider.type !== 'capsule' && normal.y > 0.7) return;
+      if (collider.type !== 'capsule' && normal.y > 0.7) {
+        // Volar derecho contra una montaña, en cambio, sí.
+        if (collider.type === 'terrain' && !this.onWheels && speed > 1) impact = Math.max(impact, speed);
+        return;
+      }
       impact = Math.max(impact, speed);
       wall = true;
     });

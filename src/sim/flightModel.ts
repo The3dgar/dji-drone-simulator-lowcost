@@ -1,4 +1,6 @@
-import { addScaled, dot, resolveCollisions, surfaceHeight, surfaceOf, type Collider, type Vec3 } from './collisions';
+import {
+  FLAT, addScaled, dot, resolveCollisions, surfaceHeight, surfaceOf, type Collider, type Ground, type Vec3,
+} from './collisions';
 import type { FlightMode } from './flightModes';
 
 export const STEP = 1 / 120;
@@ -42,7 +44,7 @@ export interface FlightContext {
 }
 
 export type FlightPhase = 'landed' | 'takeoff' | 'flying' | 'landing' | 'crashed';
-export type FlightEvent = 'takeoff' | 'landed' | 'bump' | 'crash' | 'respawn' | 'stall';
+export type FlightEvent = 'takeoff' | 'landed' | 'bump' | 'crash' | 'respawn' | 'stall' | 'horn';
 
 const blend = (dt: number, time: number) => 1 - Math.exp(-dt / time);
 const clamp = (value: number, min: number, max: number) => Math.max(min, Math.min(max, value));
@@ -57,6 +59,8 @@ export class FlightModel {
   previousYaw = 0;
   /** Vuelta del drone al caer, en radianes. */
   tumble = 0;
+  /** El suelo del mapa. Los choques con él van aparte, en `colliders`. */
+  ground: Ground = FLAT;
 
   private tiltAccel: Vec3 = { x: 0, y: 0, z: 0 };
   private yawVelocity = 0;
@@ -83,7 +87,8 @@ export class FlightModel {
   }
 
   get height(): number {
-    return Math.max(0, this.position.y - DRONE_RADIUS);
+    const { x, y, z } = this.position;
+    return Math.max(0, y - DRONE_RADIUS - this.ground(x, z));
   }
 
   /** Inclinación en radianes: negativa hacia adelante y hacia la derecha. */
@@ -206,7 +211,7 @@ export class FlightModel {
     // Sobre un dinosaurio no se aterriza: el drone se queda volando.
     if (this.phase === 'landing' && onDinosaur) this.setPhase('flying');
 
-    if (this.phase === 'landing' && (onTop ||this.clearance(colliders) <= 0.02)) {
+    if (this.phase === 'landing' && (onTop || this.clearance(colliders) <= 0.02)) {
       this.stop();
       this.setPhase('landed');
       this.events.push('landed');
@@ -258,9 +263,14 @@ export class FlightModel {
     const toEdge = (room: number) => Math.max(-mode.speed, room * 0.8);
     target.x = clamp(target.x, -toEdge(edge + position.x), toEdge(edge - position.x));
     target.z = clamp(target.z, -toEdge(edge + position.z), toEdge(edge - position.z));
-    const ceiling = assist ? ASSIST_CEILING : CEILING;
-    target.y = Math.min(target.y, Math.max(-mode.down, (ceiling - position.y) * 1.5));
+    target.y = Math.min(target.y, Math.max(-mode.down, this.headroom(assist) * 1.5));
     return target;
+  }
+
+  /** Lo que falta para llegar al límite de altura. Con ayudas, se mide desde el suelo. */
+  protected headroom(assist: boolean): number {
+    const { x, y, z } = this.position;
+    return assist ? ASSIST_CEILING + this.ground(x, z) - y : CEILING - y;
   }
 
   protected fall(dt: number, { colliders }: FlightContext): void {
